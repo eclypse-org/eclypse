@@ -36,6 +36,8 @@ def build_runtime_env(
     }
     if log_to_file:
         env_vars[LOG_FILE] = str(path / SIMULATION_LOG_FILENAME)
+    if os.getenv("ECLYPSE_CLI_STDERR") == "1":
+        env_vars["ECLYPSE_CLI_STDERR"] = "1"
     return env_vars
 
 

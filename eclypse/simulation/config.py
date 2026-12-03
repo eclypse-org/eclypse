@@ -117,6 +117,9 @@ class SimulationConfig:
     default_strategy: PlacementStrategy | None = None
     """Default placement strategy used when ``Simulation.register`` gets none."""
 
+    strict_runtime: bool = field(default=False, kw_only=True)
+    """Confirm remote startup and surface event or shutdown failures to callers."""
+
     _runtime_prepared: bool = field(init=False, default=False, repr=False)
 
     def __post_init__(self):

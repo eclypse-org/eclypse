@@ -52,7 +52,9 @@ def test_manual_simulation_runtime_applies_replay_policies_across_steps(
 
     simulation.start()
     simulation.step()
+    wait_until(lambda: simulation.steps_completed == 1)
     simulation.step()
+    wait_until(lambda: simulation.steps_completed == 2)
     simulation.stop()
 
     assert simulation.status is SimulationState.IDLE
@@ -85,6 +87,7 @@ def test_manual_simulation_runtime_resets_and_then_fails_placement_after_degrada
 
     simulation.start()
     simulation.step()
+    wait_until(lambda: simulation.steps_completed == 1)
 
     placement = simulation.simulator.placements[sample_application.id]
     wait_until(
@@ -96,9 +99,11 @@ def test_manual_simulation_runtime_resets_and_then_fails_placement_after_degrada
     )
 
     simulation.step()
+    wait_until(lambda: simulation.steps_completed == 2)
     wait_until(lambda: placement.mapping == {})
 
     simulation.step()
+    wait_until(lambda: simulation.steps_completed == 3)
     wait_until(lambda: placement.mapping == {})
     simulation.stop()
     assert simulation.status is SimulationState.IDLE
@@ -128,6 +133,7 @@ def test_manual_simulation_runtime_resets_when_service_path_disappears(
 
     simulation.start()
     simulation.step()
+    wait_until(lambda: simulation.steps_completed == 1)
 
     placement = simulation.simulator.placements[sample_application.id]
     wait_until(
@@ -138,6 +144,7 @@ def test_manual_simulation_runtime_resets_when_service_path_disappears(
     )
 
     simulation.step()
+    wait_until(lambda: simulation.steps_completed == 2)
     wait_until(lambda: placement.mapping == {})
 
     simulation.stop()

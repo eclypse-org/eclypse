@@ -29,6 +29,7 @@ from eclypse.utils._logging import (
     print_exception,
 )
 from eclypse.utils.constants import (
+    DRIVING_EVENT,
     FLOAT_EPSILON,
     RND_SEED,
     START_EVENT,
@@ -100,6 +101,8 @@ class Simulator:
             # Simulation state
         self._event_loop: asyncio.AbstractEventLoop = asyncio.new_event_loop()
         self._events_queue: asyncio.Queue = asyncio.Queue()
+        self._steps_completed = 0
+        self._runtime_error: Exception | None = None
         self._ordered_events = tuple(
             sorted(
                 self._events.values(),
@@ -120,7 +123,7 @@ class Simulator:
             chunk_size=self._config.report_chunk_size,
         )
 
-    def trigger(self, event_name: str):
+    def trigger(self, event_name: str, *, count: int = 1):
         """Triggers an external event.
 
         This method overrides the timeout and the max_calls parameters,
@@ -128,14 +131,14 @@ class Simulator:
 
         Args:
             event_name (str): The name of the event to trigger.
-            **kwargs: The arguments to pass to the event.
+            count: Number of activations to request.
 
         Returns:
             dict[str, Any] | None: The result of the events activated on the \
                 given event.
         """
         event = self._events[event_name]
-        event.trigger_bucket._manual_activation += 1
+        event.trigger_bucket._manual_activation += count
 
     def start(self):
         """Start the simulation.
@@ -196,42 +199,63 @@ class Simulator:
                 ):
                     await self.enqueue_event(curr_evt.name, triggered_by=event_name)
 
+        if event_name == DRIVING_EVENT:
+            # This marker follows the driving event and its queued descendants.
+            await self._events_queue.put(None)
+
+    def get_steps_completed(self) -> int:
+        """Return the number of fully processed driving events."""
+        return self._steps_completed
+
     async def run(self):
         """Run the simulation."""
         try:
             await self._reporter.start(self._event_loop)
             await self.enqueue_event(START_EVENT)
+            await self._process_events()
+        except Exception as exc:
+            self._runtime_error = self._runtime_error or exc
+            raise
+        finally:
+            await self._finalize_shutdown()
 
-            # Run the simulation
-            while self.status == SimulationState.RUNNING or (
-                self.status == SimulationState.STOPPING
-                and not self._events_queue.empty()
-            ):
+    async def _process_events(self):
+        while self.status == SimulationState.RUNNING or (
+            self.status == SimulationState.STOPPING and not self._events_queue.empty()
+        ):
+            try:
+                if self.status == SimulationState.RUNNING:
+                    for event in self._events.values():
+                        if event._trigger():
+                            await self.enqueue_event(event.name)
+
                 try:
-                    if self.status == SimulationState.RUNNING:
-                        for event in self._events.values():
-                            # Checks periodic or scheduled triggers
-                            if event._trigger():
-                                await self.enqueue_event(event.name)
-
                     if self.status == SimulationState.STOPPING:
                         event_meta = self._events_queue.get_nowait()
                     else:
                         event_meta = await asyncio.wait_for(
-                            self._events_queue.get(),
-                            timeout=FLOAT_EPSILON,
+                            self._events_queue.get(), timeout=FLOAT_EPSILON
                         )
-                    await self.fire(**event_meta)
                 except (asyncio.QueueEmpty, TimeoutError):
-                    pass
-                except Exception as e:
-                    print_exception(e, self.__class__.__name__, self.logger)
-                    if self.status != SimulationState.STOPPING:
-                        await self.enqueue_event(STOP_EVENT)
-                finally:
-                    await asyncio.sleep(FLOAT_EPSILON)
-        finally:
-            await self._finalize_shutdown()
+                    continue
+                if event_meta is None:
+                    self._steps_completed += int(self._runtime_error is None)
+                else:
+                    await self.fire(**event_meta)
+            except Exception as exc:
+                await self._handle_event_error(exc)
+            finally:
+                await asyncio.sleep(FLOAT_EPSILON)
+
+    async def _handle_event_error(self, exc: Exception):
+        if not self._config.strict_runtime and isinstance(
+            exc, (asyncio.QueueEmpty, TimeoutError)
+        ):
+            return
+        self._runtime_error = self._runtime_error or exc
+        print_exception(exc, self.__class__.__name__, self.logger)
+        if self.status != SimulationState.STOPPING:
+            await self.enqueue_event(STOP_EVENT)
 
     async def fire(
         self,
@@ -257,9 +281,16 @@ class Simulator:
                 simulation to finish. Defaults to None, meaning indefinite wait.
 
         Raises:
-            RuntimeError: Reporting failed and the completed report is incomplete.
+            RuntimeError: The reporter failed, or strict runtime mode detected
+                an event or shutdown failure.
         """
-        if self._finished.wait(timeout=timeout) and self._reporter.error is not None:
+        if not self._finished.wait(timeout=timeout):
+            return
+        if self._config.strict_runtime and self._runtime_error is not None:
+            raise RuntimeError(
+                f"Simulation failed: {self._runtime_error}"
+            ) from self._runtime_error
+        if self._reporter.error is not None:
             raise RuntimeError(
                 f"Simulation report is incomplete: {self._reporter.error}"
             )
@@ -268,6 +299,9 @@ class Simulator:
         """Ensure background work is flushed and completion is signalled."""
         try:
             await self._reporter.stop()
+        except Exception as exc:
+            self._runtime_error = self._runtime_error or exc
+            raise
         finally:
             self._status = SimulationState.IDLE
             self._stop_requested = False

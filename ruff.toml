@@ -43,6 +43,8 @@ strict = true
 banned-module-level-imports = ["ray", "tensorboardX"]
 
 [lint.per-file-ignores]
+# Keep framework imports out of CLI help, schema and parsing-error paths.
+"eclypse/cli/**" = ["PLC0415"]
 "tests/**" = [
     "D",
     "ARG005",

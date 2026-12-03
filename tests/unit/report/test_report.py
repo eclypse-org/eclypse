@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from pathlib import Path
+from sys import maxsize
 from types import SimpleNamespace
 
 import numpy as np
@@ -32,6 +33,47 @@ def test_report_query_and_filtering(csv_report_dir: Path, list_frame_backend):
     assert len(service_frame) == 2
     assert query_frame == service_frame
     assert isinstance(report.query("service"), ReportQuery)
+
+    report.stats["service"] = [
+        {
+            **service_frame[0],
+            "application_id": app,
+            "callback_id": metric,
+            "value": value,
+        }
+        for app, metric, value in (
+            ("shop", "placement", 1),
+            ("other", "placement", 2),
+            ("shop", "load", 3),
+        )
+    ]
+    assert [row["value"] for row in report.service(application_ids="shop")] == [1, 3]
+    assert [
+        row["value"]
+        for row in report.query("service").where(callback_id="placement").to_frame()
+    ] == [1, 2]
+    assert [
+        row["value"]
+        for row in report.query("service")
+        .where(application_id="shop", callback_id="placement")
+        .to_frame()
+    ] == [1]
+    assert report.service(application_ids="absent") == []
+
+
+def test_lazy_report_filters_without_collecting_bounds(csv_report_dir):
+    pl = pytest.importorskip("polars")
+    report = Report(csv_report_dir, backend="polars_lazy")
+    empty = pl.LazyFrame()
+    assert report.filter(empty) is empty
+    frame = pl.LazyFrame({"n_event": [1, 2], "callback_id": ["keep", "skip"]})
+    page = report.filter(frame, report_range=(0, maxsize + 1), callback_id="keep")
+    assert page.collect().to_dicts() == [{"n_event": 1, "callback_id": "keep"}]
+    assert (
+        report.filter(frame, report_range=(maxsize + 1, maxsize + 2))
+        .collect()
+        .is_empty()
+    )
 
 
 def test_report_supports_multiple_views_and_config(

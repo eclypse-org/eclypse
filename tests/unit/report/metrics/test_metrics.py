@@ -94,6 +94,19 @@ def test_simulation_metric_helpers_and_default_metric_list(
     assert len(get_default_metrics()) >= 10
 
 
+def test_default_metrics_do_not_share_runtime_state():
+    first = next(
+        event for event in get_default_metrics() if event.name == "alive_nodes"
+    )
+    first.set_report_types(["parquet"])
+    second = next(
+        event for event in get_default_metrics() if event.name == "alive_nodes"
+    )
+
+    assert second.report_types == alive_nodes.report_types == ["csv"]
+    assert second.trigger_bucket.event is second
+
+
 def test_metric_decorators_share_event_options():
     @metric.link(name="latency_probe", activates_on="step", report="json")
     def latency():

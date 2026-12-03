@@ -64,7 +64,9 @@ def test_create_remote_bootstrap_build_and_default_classes(
     create_calls: list[tuple[str, tuple[object, ...], dict[str, object]]] = []
     monkeypatch.setattr(
         "eclypse.remote.bootstrap.bootstrap.ray_backend.init",
-        lambda runtime_env: recorded.update({"runtime_env": runtime_env}),
+        lambda runtime_env, **opts: recorded.update(
+            {"runtime_env": runtime_env, **opts}
+        ),
     )
     monkeypatch.setattr(
         "eclypse.remote.bootstrap.bootstrap._create_remote",
@@ -81,6 +83,12 @@ def test_create_remote_bootstrap_build_and_default_classes(
     )
     bootstrap.env_vars = simulation_config.runtime_env()
     manager_name = bootstrap.build(sample_infrastructure, simulation_config)
+
+    assert "address" not in recorded
+    bootstrap.ray_address = "127.0.0.1:6379"
+    bootstrap.build(sample_infrastructure, simulation_config)
+    assert recorded["address"] == "127.0.0.1:6379"
+    del create_calls[: len(sample_infrastructure.nodes) + 1]
 
     assert manager_name == "edge-cloud/manager"
     assert recorded["runtime_env"] == {"env_vars": simulation_config.runtime_env()}

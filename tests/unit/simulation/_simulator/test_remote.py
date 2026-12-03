@@ -213,6 +213,25 @@ async def test_remote_simulator_wait_finalize_and_route_edge_cases(
 
 
 @pytest.mark.asyncio
+async def test_remote_cleanup_failure_is_visible_to_wait(
+    sample_infrastructure, simulation_config, monkeypatch
+):
+    simulator = RemoteSimulator(sample_infrastructure, simulation_config, remotes=[])
+    simulator._event_loop.close()
+
+    def fail():
+        raise OSError("remote cleanup failed")
+
+    monkeypatch.setattr(simulator, "cleanup", fail)
+    with pytest.raises(OSError, match="remote cleanup failed"):
+        await simulator._finalize_shutdown()
+    await simulator.wait()
+    simulation_config.strict_runtime = True
+    with pytest.raises(RuntimeError, match="remote cleanup failed"):
+        await simulator.wait()
+
+
+@pytest.mark.asyncio
 async def test_remote_simulator_writes_every_pushed_value_before_closing(
     sample_infrastructure,
     sample_application,

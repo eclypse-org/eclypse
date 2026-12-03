@@ -33,7 +33,13 @@ dependencies = [
     "networkx>=3.6.1,<3.7; python_full_version == '3.14.1'",
     "networkx>=3.7; python_version >= '3.12' and python_full_version != '3.14.1'",
     "pandas>=3.1.0",
+    "typer>=0.29.3",
+    "rich>=15.0.0",
+    "pyyaml>=6.0.3",
 ]
+
+[project.scripts]
+eclypse = "eclypse.cli.main:main"
 
 [project.urls]
 Homepage = "https://github.com/eclypse-org/eclypse"
@@ -147,6 +153,7 @@ markers = [
 
 [tool.coverage.run]
 branch = true
+patch = ["subprocess"]
 source = ["eclypse"]
 
 [tool.coverage.report]

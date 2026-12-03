@@ -33,6 +33,7 @@ def test_manual_simulation_runtime_uses_global_strategy_when_application_has_non
 
     simulation.start()
     simulation.step()
+    wait_until(lambda: simulation.steps_completed == 1)
 
     placement = simulation.simulator.placements[sample_application.id]
     wait_until(lambda: placement.mapping == {"gateway": "edge-a", "worker": "edge-b"})
@@ -60,6 +61,7 @@ def test_manual_simulation_runtime_handles_partial_placement(
 
     simulation.start()
     simulation.step()
+    wait_until(lambda: simulation.steps_completed == 1)
 
     placement = simulation.simulator.placements[sample_application.id]
     wait_until(lambda: placement.mapping == {})
@@ -88,6 +90,7 @@ def test_manual_simulation_runtime_handles_no_placement(
 
     simulation.start()
     simulation.step()
+    wait_until(lambda: simulation.steps_completed == 1)
 
     placement = simulation.simulator.placements[sample_application.id]
     wait_until(lambda: placement.mapping == {})

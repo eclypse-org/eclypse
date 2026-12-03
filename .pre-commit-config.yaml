@@ -48,6 +48,7 @@ repos:
     rev: v2.4.1
     hooks:
       - id: mypy
+        additional_dependencies: [typer==0.29.3, rich==15.0.0]
         pass_filenames: false
         args: [eclypse]
 

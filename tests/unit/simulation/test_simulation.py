@@ -56,11 +56,15 @@ def test_simulation_register_start_step_stop_and_report(
     simulation.register(sample_application, static_strategy)
     simulation.start()
     simulation.step()
+    simulation.step(count=100)
+    with pytest.raises(ValueError, match="positive"):
+        simulation.step(count=0)
     simulation.stop(blocking=False)
 
     assert sample_application.id in simulation.applications
     assert event_calls[0][0] == "start"
     assert event_calls[1][0] == "trigger"
+    assert event_calls[2] == ("trigger", event_calls[1][1], {"count": 100})
     eclypse_messages = [
         args[0] for level, args in dummy_logger.records if level == "ECLYPSE"
     ]
@@ -153,6 +157,26 @@ def test_simulation_start_without_path_and_blocking_stop(
     ]
 
 
+def test_remote_startup_confirmation_is_opt_in(
+    monkeypatch, sample_infrastructure, simulation_config
+):
+    simulation = Simulation(sample_infrastructure, simulation_config)
+    simulation.remote = object()
+    confirmation = object()
+    calls = []
+    monkeypatch.setattr(
+        "eclypse.simulation.simulation._local_remote_event_call",
+        lambda *_args: confirmation,
+    )
+    monkeypatch.setattr("eclypse.simulation.simulation.ray_backend.get", calls.append)
+
+    simulation.start()
+    assert calls == []
+    simulation_config.strict_runtime = True
+    simulation.start()
+    assert calls == [confirmation]
+
+
 def test_simulation_run_helpers_and_context_cleanup(
     monkeypatch,
     sample_infrastructure,
@@ -225,6 +249,7 @@ def test_simulation_remote_paths_and_report_cache(
             )
             self.wait = SimpleNamespace(remote=lambda timeout=None: ("wait", timeout))
             self.get_status = SimpleNamespace(remote=lambda: "REMOTE-STATUS")
+            self.get_steps_completed = SimpleNamespace(remote=lambda: 2)
 
     remote_actor = RemoteActor()
     remote = SimpleNamespace(
@@ -248,6 +273,7 @@ def test_simulation_remote_paths_and_report_cache(
     simulation.wait(timeout=2.0)
 
     assert simulation.status == "REMOTE-STATUS"
+    assert simulation.steps_completed == 2
     assert simulation.report == "report"
     assert simulation.report == "report"
     assert remote.env_vars == simulation_config.runtime_env()

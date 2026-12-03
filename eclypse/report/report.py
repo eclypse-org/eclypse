@@ -18,7 +18,10 @@ from typing import (
     cast,
 )
 
-from eclypse.report.backends import get_backend
+from eclypse.report.backends import (
+    PolarsLazyBackend,
+    get_backend,
+)
 from eclypse.report.query import ReportQuery
 from eclypse.report.schema import DEFAULT_REPORT_HEADERS
 from eclypse.utils.defaults import (
@@ -427,20 +430,29 @@ class Report:
         """
         b = self._backend
 
-        if b.is_empty(df):
-            return df
-
-        max_event = min(b.max(df, "n_event"), report_range[1])
+        stop = report_range[1]
+        cols = None
+        if isinstance(b, PolarsLazyBackend):
+            cols = b.columns(df)
+            if not cols:
+                return df
+        else:
+            if b.is_empty(df):
+                return df
+            stop = min(b.max(df, "n_event"), stop)
         filtered = b.filter_range_step(
             df,
             "n_event",
             report_range[0],
-            max_event,
+            stop,
             report_step,
         )
 
         filters = {k: v for k, v in kwargs.items() if v is not None}
-        cols = b.columns(filtered)
+        if not filters:
+            return filtered
+        if cols is None:
+            cols = b.columns(filtered)
 
         for key, value in filters.items():
             if key not in cols:
