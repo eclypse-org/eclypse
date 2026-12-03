@@ -12,10 +12,13 @@ bump:
 patch:
 	uv run cz bump --increment patch
 
-docs:
+docs-cli:
+	uv run --group docs typer eclypse.cli.main utils docs --name eclypse --title "Command reference" --output docs/cli/commands.md
+
+docs: docs-cli
 	uv run --group docs zensical build --strict
 
-docs-serve:
+docs-serve: docs-cli
 	uv run --group docs zensical serve
 
 verify:
@@ -27,4 +30,4 @@ build:
 publish: build verify
 	uv publish -v
 
-.PHONY: setup check bump patch docs docs-serve verify build publish
+.PHONY: setup check bump patch docs-cli docs docs-serve verify build publish
