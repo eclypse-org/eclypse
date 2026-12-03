@@ -80,6 +80,8 @@ def test_numeric_asset_satisfaction_and_consistency(
     inconsistent,
 ):
     assert asset.satisfies(featured, required)
+    assert not asset.satisfies(required, featured)
+    assert asset.satisfies(required, required)
     assert asset.is_consistent(consistent)
     assert not asset.is_consistent(inconsistent)
 
@@ -106,6 +108,7 @@ def test_symbolic_asset_handles_strings_and_lists():
         "gpu",
     }
     assert symbolic.satisfies(["edge", "cloud"], ["edge"])
+    assert not symbolic.satisfies(["edge"], ["cloud"])
     assert symbolic.is_consistent(["edge", "gpu"])
     assert not symbolic.is_consistent(["unknown"])
 

@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import random
+
 import pytest
 
 from eclypse.graph import Infrastructure
@@ -32,11 +34,22 @@ def test_asset_and_space_serialisation_branches():
     ):
         loaded = load_space(dump_space(space))
         assert type(loaded) is type(space)
+        original_rng = random.Random(7)
+        loaded_rng = random.Random(7)
+        assert [loaded(loaded_rng) for _ in range(20)] == [
+            space(original_rng) for _ in range(20)
+        ]
 
     asset = Additive(0, 10, init_fn_or_value=Choice([1, 2]), functional=False)
     loaded_asset = load_asset(dump_asset(asset))
     assert isinstance(loaded_asset, Additive)
     assert loaded_asset.functional is False
+    assert (loaded_asset.lower_bound, loaded_asset.upper_bound) == (0, 10)
+    original_rng = random.Random(7)
+    loaded_rng = random.Random(7)
+    assert [loaded_asset._init(loaded_rng) for _ in range(20)] == [
+        asset._init(original_rng) for _ in range(20)
+    ]
 
     value_asset = load_asset(dump_asset(Additive(0, 10, init_fn_or_value=3)))
     assert value_asset._init(Infrastructure().rnd) == 3  # pylint: disable=protected-access

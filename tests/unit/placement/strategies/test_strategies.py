@@ -2,6 +2,11 @@ from __future__ import annotations
 
 import pytest
 
+from eclypse.graph import (
+    Application,
+    Infrastructure,
+)
+from eclypse.graph.assets import Additive
 from eclypse.placement.strategies import (
     BestFitStrategy,
     FirstFitStrategy,
@@ -20,10 +25,17 @@ class DummyStrategy(PlacementStrategy):
         return {}
 
 
-def test_first_and_best_fit_strategies_choose_feasible_nodes(
-    sample_infrastructure,
-    sample_application,
-):
+def test_first_and_best_fit_strategies_choose_feasible_nodes():
+    sample_infrastructure = Infrastructure(
+        "cpu-only", node_assets={"cpu": Additive(0, 10, 1)}
+    )
+    sample_infrastructure.add_node("edge-a", cpu=8)
+    sample_infrastructure.add_node("edge-b", cpu=4)
+    sample_application = Application(
+        "cpu-only", node_assets={"cpu": Additive(0, 10, 1)}
+    )
+    sample_application.add_node("gateway", cpu=1)
+    sample_application.add_node("worker", cpu=2)
     view = PlacementView(sample_infrastructure)
     first_fit = FirstFitStrategy(sort_fn=lambda item: item[0])
     best_fit = BestFitStrategy()
@@ -42,7 +54,7 @@ def test_first_and_best_fit_strategies_choose_feasible_nodes(
     )
 
     assert first_mapping["gateway"] == "edge-a"
-    assert set(best_mapping) == {"gateway", "worker"}
+    assert best_mapping == {"gateway": "edge-b", "worker": "edge-b"}
 
     unsorted_first_mapping = FirstFitStrategy().place(
         sample_infrastructure,
@@ -102,6 +114,11 @@ def test_random_round_robin_and_static_strategies(
         view,
     )
 
+    assert set(random_mapping) == set(sample_application.nodes)
+    assert set(random_unspread_mapping) == set(sample_application.nodes)
+    assert random_unspread_mapping == RandomStrategy(seed=3).place(
+        sample_infrastructure, sample_application, {}, view
+    )
     assert set(random_mapping.values()) <= {"edge-a", "edge-b"}
     assert set(random_unspread_mapping.values()) <= {"edge-a", "edge-b"}
     assert rr_mapping == {"gateway": "edge-a", "worker": "edge-b"}
@@ -153,3 +170,8 @@ def test_first_fit_skips_exhausted_nodes_and_returns_partial_mapping(
         sample_infrastructure, sample_application, {}, view
     )
     assert mapping == {"gateway": "edge-b"}
+
+    sample_infrastructure.node_assets["cpu"].functional = False
+    assert FirstFitStrategy(sort_fn=lambda item: item[0]).place(
+        sample_infrastructure, sample_application, {}, view
+    ) == {"gateway": "edge-a", "worker": "edge-a"}

@@ -38,39 +38,22 @@ class ExtraMetricEvent(EclypseEvent):
 
 
 @pytest.mark.optional
-def test_config_import_targets_are_available_for_installed_optional_dependencies():
-    _require_installed("pandas")
-    _require_installed("polars")
-    _require_installed("ray")
-    _require_installed("tensorboardX")
-
-    _require_module("pandas")
-    _require_module("polars")
-    _require_module("ray")
-    _require_module("tensorboardX")
+@pytest.mark.parametrize("dependency", ["pandas", "polars", "ray", "tensorboardX"])
+def test_config_import_targets_are_available_for_installed_optional_dependencies(
+    dependency,
+):
+    _require_installed(dependency)
+    _require_module(dependency)
 
 
 @pytest.mark.optional
-def test_simulation_config_accepts_optional_backend_dependencies(tmp_path: Path):
-    _require_installed("pandas")
-    _require_installed("polars")
-
-    pandas_config = SimulationConfig(
-        path=tmp_path / "pandas-config",
-        report_backend="pandas",
-    )
-    polars_config = SimulationConfig(
-        path=tmp_path / "polars-config",
-        report_backend="polars",
-    )
-    lazy_config = SimulationConfig(
-        path=tmp_path / "polars-lazy-config",
-        report_backend="polars_lazy",
-    )
-
-    assert pandas_config.report_backend == "pandas"
-    assert polars_config.report_backend == "polars"
-    assert lazy_config.report_backend == "polars_lazy"
+@pytest.mark.parametrize("backend", ["pandas", "polars", "polars_lazy"])
+def test_simulation_config_accepts_optional_backend_dependencies(
+    tmp_path: Path, backend
+):
+    _require_installed("pandas" if backend == "pandas" else "polars")
+    config = SimulationConfig(path=tmp_path / backend, report_backend=backend)
+    assert config.report_backend == backend
 
 
 @pytest.mark.optional

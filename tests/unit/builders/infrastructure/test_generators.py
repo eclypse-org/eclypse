@@ -30,7 +30,9 @@ def test_star():
 
     assert set(infrastructure.nodes) == {"center", "outer_0", "outer_1", "outer_2"}
     assert infrastructure.nodes["center"]["cpu"] == 9
-    assert len(infrastructure.edges) == 6
+    expected = {("center", f"outer_{i}") for i in range(3)}
+    assert set(infrastructure.edges) == expected | {(v, u) for u, v in expected}
+    assert all(infrastructure.nodes[f"outer_{i}"]["cpu"] == 1 for i in range(3))
 
 
 def test_random():
@@ -80,7 +82,16 @@ def test_fat_tree():
     infrastructure = get_fat_tree(2)
 
     assert len(infrastructure.nodes) == 7
-    assert len(infrastructure.edges) == 12
+    expected = {
+        edge
+        for pod in range(2)
+        for edge in (
+            ("core_0", f"agg_{pod}_0"),
+            (f"agg_{pod}_0", f"edge_{pod}_0"),
+            (f"edge_{pod}_0", f"host_{pod}_0_0"),
+        )
+    }
+    assert set(infrastructure.edges) == expected | {(v, u) for u, v in expected}
 
 
 def test_b_cube():
@@ -95,7 +106,8 @@ def test_small_world():
 
     assert len(infrastructure.nodes) == 6
     assert all(node.startswith("n") for node in infrastructure.nodes)
-    assert len(infrastructure.edges) == 12
+    ring = {(f"n{i}", f"n{(i + 1) % 6}") for i in range(6)}
+    assert set(infrastructure.edges) == ring | {(v, u) for u, v in ring}
 
 
 def test_scale_free():

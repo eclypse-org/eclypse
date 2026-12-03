@@ -33,6 +33,18 @@ def test_manager_generate_mapping_uses_global_strategy_and_enact_resets(
     assert placement.reset_requested is False
     assert manager.placement_view.infrastructure is sample_infrastructure
 
+    overridden = PlacementManager(
+        sample_infrastructure,
+        default_strategy=StaticStrategy({"gateway": "edge-a", "worker": "edge-b"}),
+    )
+    overridden.register(
+        sample_application,
+        StaticStrategy({"gateway": "edge-b", "worker": "edge-a"}),
+    )
+    placement = overridden.get(sample_application.id)
+    overridden.generate_mapping(placement)
+    assert placement.mapping == {"gateway": "edge-b", "worker": "edge-a"}
+
 
 def test_manager_rejects_missing_strategy_and_resets_partial_mapping(
     sample_infrastructure,

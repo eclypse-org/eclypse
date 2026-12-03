@@ -97,6 +97,13 @@ def test_triggers_and_trigger_bucket(monkeypatch):
     assert bucket._n_triggers == 2  # pylint: disable=protected-access
     assert repr(bucket) == "TriggerBucket"
 
+    for condition, expected in (("any", True), ("all", False)):
+        mixed = TriggerBucket(
+            [CascadeTrigger("step"), CascadeTrigger("other")], condition=condition
+        )
+        mixed.event = ConstantEvent()
+        assert mixed.trigger(trigger_event) is expected
+
 
 def test_trigger_helpers_cover_error_and_reset_paths(monkeypatch):
     dummy = DummyTrigger()
