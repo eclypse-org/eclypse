@@ -28,7 +28,7 @@ repos:
       - id: isort
 
   - repo: https://github.com/commitizen-tools/commitizen
-    rev: v4.20.0
+    rev: v4.20.1
     hooks:
       - id: commitizen
       - id: commitizen-branch
