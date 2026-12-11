@@ -39,6 +39,7 @@ from eclypse.cli import (
 from eclypse.cli.components import (
     FOLDERS,
     ComponentResolver,
+    parse_value,
     resolve,
 )
 from eclypse.cli.errors import CommandError
@@ -418,10 +419,8 @@ def experiment_command(  # noqa: PLR0913, PLR0917
         "reporter",
     ):
         options[key] = options[key] or []
-    if bool(infrastructure) == bool(infrastructure_file) or not (
-        application or application_file
-    ):
-        raise UsageError("Supply one infrastructure and at least one application")
+    if bool(infrastructure) == bool(infrastructure_file):
+        raise UsageError("Supply exactly one infrastructure")
     if strategy and default_strategy:
         raise UsageError("Choose --strategy or --default-strategy")
     if ray_address is not None and (
@@ -483,6 +482,10 @@ def report_query(
     metric: list[str] | None = None,
     application: list[str] | None = None,
     service: list[str] | None = None,
+    where: Annotated[
+        list[str] | None,
+        typer.Option(help="COLUMN=VALUE. Repeat a column to match any of its values."),
+    ] = None,
     column: list[str] | None = None,
     from_event: Annotated[int, typer.Option(min=0)] = 0,
     to_event: Annotated[int, typer.Option(min=0)] = sys.maxsize,
@@ -509,6 +512,13 @@ def report_query(
         }.items()
         if v
     }
+    for expression in where or []:
+        key, equals, value = expression.partition("=")
+        if not key or not equals:
+            raise UsageError("Expected --where COLUMN=VALUE")
+        filters.setdefault(key, []).append(
+            parse_value(value) if key in {"n_event", "value"} else value
+        )
     project = project_path(project, import_local=backend is not None)
     emit(
         ctx,
@@ -547,17 +557,22 @@ def graph_convert(
     kind: str,
     source: Path,
     destination: Path,
-    from_format: Annotated[str, typer.Option("--from")],
-    to_format: Annotated[str, typer.Option("--to")],
+    from_format: Annotated[
+        str | None,
+        typer.Option("--from", help="Source format. Defaults to suffix inference."),
+    ] = None,
+    to_format: Annotated[
+        str | None,
+        typer.Option("--to", help="Destination format. Defaults to suffix inference."),
+    ] = None,
 ):
-    """Convert a graph between explicit IO formats."""
+    """Convert a graph between IO formats."""
     from eclypse.io import load_graph
 
-    if kind not in {"application", "infrastructure"}:
-        raise UsageError(f"Unknown graph kind: {kind}")
+    graph_kind = _graph_kind(kind)
     if destination.exists():
         raise UsageError(f"Destination already exists: {destination}")
-    graph = load_graph(source, cast("GraphKind", kind), using=from_format)
+    graph = load_graph(source, graph_kind, using=from_format)
     _write_new_graph(graph, destination, to_format)
     emit(ctx, {"destination": str(destination.resolve())})
 
@@ -567,14 +582,15 @@ def graph_import(
     ctx: typer.Context,
     kind: str,
     source: Path,
-    format: Annotated[str, typer.Option("--format")],
+    format: Annotated[
+        str | None,
+        typer.Option("--format", help="Input format. Defaults to suffix inference."),
+    ] = None,
 ):
     """Import a graph and inspect its identity and size."""
     from eclypse.io import load_graph
 
-    if kind not in {"application", "infrastructure"}:
-        raise UsageError(f"Unknown graph kind: {kind}")
-    graph = load_graph(source, cast("GraphKind", kind), using=format)
+    graph = load_graph(source, _graph_kind(kind), using=format)
     emit(ctx, {"id": graph.id, "nodes": len(graph.nodes), "edges": len(graph.edges)})
 
 
@@ -584,23 +600,48 @@ def graph_export(
     kind: str,
     name: str,
     destination: Path,
-    format: Annotated[str, typer.Option("--format")],
+    format: Annotated[
+        str | None,
+        typer.Option("--format", help="Output format. Defaults to suffix inference."),
+    ] = None,
     settings: Annotated[list[str] | None, typer.Option("--set")] = None,
     project: Path = Path("."),
 ):
     """Export a named graph component."""
-    if kind not in {"application", "infrastructure"} or destination.exists():
-        raise UsageError("Expected a graph kind and a new destination")
+    graph_kind = _graph_kind(kind)
+    if destination.exists():
+        raise UsageError(f"Destination already exists: {destination}")
     experiment = Experiment(
         project_path(project), {"settings": settings or [], "seed": None}
     )
-    graph = experiment.component(kind, name, target=kind)
+    graph = experiment.component(graph_kind, name, target=graph_kind)
     experiment.params.finish()
     _write_new_graph(graph, destination, format)
     emit(ctx, {"destination": str(destination.resolve()), "id": graph.id})
 
 
-def _write_new_graph(graph: AssetGraph, destination: Path, format_: str) -> None:
+@graph_app.command("formats")
+def graph_formats(ctx: typer.Context, kind: str):
+    """List registered import and export formats for a graph kind."""
+    from eclypse.io import default_registry
+
+    graph_kind = _graph_kind(kind)
+    emit(
+        ctx,
+        {
+            direction: default_registry.formats(graph_kind, direction=direction)
+            for direction in ("import", "export")
+        },
+    )
+
+
+def _graph_kind(kind: str) -> GraphKind:
+    if kind not in {"application", "infrastructure"}:
+        raise UsageError(f"Unknown graph kind: {kind}")
+    return cast("GraphKind", kind)
+
+
+def _write_new_graph(graph: AssetGraph, destination: Path, format_: str | None) -> None:
     """Reserve the destination before exporting and remove partial output on error."""
     from eclypse.io import dump_graph
 

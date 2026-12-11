@@ -24,7 +24,14 @@ from time import (
 from typing import cast
 from uuid import uuid4
 
-from eclypse.cli.execution import Experiment
+from eclypse.cli.execution import (
+    Experiment,
+    run_metadata,
+)
+from eclypse.cli.results import (
+    manifest,
+    write_manifest,
+)
 
 _ACTIVE = {"starting", "running", "stopping"}
 
@@ -236,10 +243,16 @@ def serve(project: Path, session_id: str) -> None:
 
         options = json.loads((folder / "options.json").read_text(encoding="utf-8"))
         sys.path.insert(0, str(project))
-        infra, apps, config = Experiment(project, options).prepare(manual=True)
+        experiment = Experiment(project, options)
+        infra, apps, config = experiment.prepare(manual=True)
         run_dir = cast("Path", config.path)
         run_dir.mkdir(parents=True, exist_ok=False)
         state["run_dir"] = str(run_dir)
+        metadata = run_metadata(experiment, infra, [app for app, _ in apps], config)
+        metadata.update(
+            session_id=session_id, config=config.to_dict(), status="starting"
+        )
+        write_manifest(run_dir, metadata)
         with (
             TemporaryDirectory(prefix="eclypse-", dir="/tmp") as address,
             socket.socket(socket.AF_UNIX) as server,
@@ -252,6 +265,8 @@ def serve(project: Path, session_id: str) -> None:
                 simulation.register(app, strategy)
             simulation.start()
             state.update(status="running", socket=socket_path)
+            metadata["status"] = "running"
+            write_manifest(run_dir, metadata)
             events = {event.name for event in config.events} - {
                 START_EVENT,
                 STOP_EVENT,
@@ -264,6 +279,8 @@ def serve(project: Path, session_id: str) -> None:
                 )
     except Exception as exc:
         state.update(status="failed", message=str(exc))
+        with suppress(OSError):
+            _finish_manifest(state)
         _save(folder, state)
         raise
     finally:
@@ -284,7 +301,8 @@ def _completion_notice(simulation, completed: Future[None]):
             completed.set_exception(exc)
         else:
             completed.set_result(None)
-        with writer, suppress(OSError):
+        # The control loop may have closed the socket before the notifier runs.
+        with suppress(OSError), writer:
             writer.sendall(b"\0")
 
     with reader, writer:
@@ -301,8 +319,28 @@ def _finish(simulation, completed: Future[None], folder: Path, state: dict) -> d
         state["message"] = str(error)
     with suppress(Exception):
         state["steps_completed"] = simulation.steps_completed
+    _finish_manifest(state)
     _save(folder, state)
     return state
+
+
+def _finish_manifest(state: dict) -> None:
+    if run_dir := state.get("run_dir"):
+        path = Path(run_dir)
+        if data := manifest(path):
+            data.update(
+                {
+                    key: state[key]
+                    for key in (
+                        "status",
+                        "message",
+                        "steps_requested",
+                        "steps_completed",
+                    )
+                    if key in state
+                }
+            )
+            write_manifest(path, data)
 
 
 def _serve_connections(server, notice, completed, simulation, folder, state, events):

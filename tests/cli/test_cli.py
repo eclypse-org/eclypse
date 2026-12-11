@@ -6,6 +6,8 @@ import subprocess
 import sys
 from contextlib import suppress
 from importlib import import_module
+from pathlib import Path
+from runpy import run_module
 from time import (
     monotonic,
     sleep,
@@ -226,7 +228,15 @@ def local_checkpoint(event=None):
     )
     project = ["--project", tmp_path]
     state = invoke(
-        capsys, "session", "start", *BASE, *project, "--event", "local_checkpoint"
+        capsys,
+        "session",
+        "start",
+        *BASE,
+        *project,
+        "--event",
+        "local_checkpoint",
+        "--metric=alive_nodes",
+        "--report-backend=polars_lazy",
     )
     session_id = state["session_id"]
     assert state["status"] == "starting"
@@ -237,6 +247,8 @@ def local_checkpoint(event=None):
         assert monotonic() < deadline
         sleep(0.05)
     assert ready["status"] == "running"
+    manifest_path = Path(ready["run_dir"]) / "manifest.json"
+    assert json.loads(manifest_path.read_text())["status"] == "running"
     try:
         assert (
             invoke(capsys, "session", "list", *project)[0]["session_id"] == session_id
@@ -268,6 +280,11 @@ def local_checkpoint(event=None):
         invoke(capsys, "session", "status", session_id, *project)["status"] == "stopped"
     )
     assert invoke(capsys, "session", "step", session_id, *project, code=2)
+    manifest = json.loads(manifest_path.read_text())
+    assert manifest["session_id"] == session_id
+    assert manifest["steps_completed"] == 3
+    assert manifest["config"]["report_backend"] == "polars_lazy"
+    assert invoke(capsys, "report", "summary", ready["run_dir"])["status"] == "stopped"
 
 
 def test_session_step_timeout_returns_progress(capsys, monkeypatch):
@@ -347,6 +364,7 @@ def test_experiment_options_match_the_command_schema(capsys):
         ["--report-format", "toml"],
         ["--default-strategy", "random"],
         ["--application-policy", "nobody:degrade.reduce"],
+        ["--application-strategy=:best_fit"],
         ["--max-steps", "-1"],
     ],
 )
@@ -364,7 +382,7 @@ def test_errors(capsys, extra):
     assert error["message"]
 
 
-def test_python_entrypoint_has_machine_output():
+def test_python_entrypoint_has_machine_output(capfd, monkeypatch):
     completed = subprocess.run(
         [sys.executable, "-m", "eclypse", "list", "strategies", "--output=json"],
         check=True,
@@ -372,6 +390,9 @@ def test_python_entrypoint_has_machine_output():
         text=True,
     )
     assert json.loads(completed.stdout)["ok"] is True
+    monkeypatch.setattr(sys, "argv", ["eclypse", "list", "strategies", "--output=json"])
+    run_module("eclypse", run_name="__main__")
+    assert json.loads(capfd.readouterr().out)["ok"] is True
     assert import_module("eclypse.__main__").main is main
 
 
@@ -443,7 +464,7 @@ def transport(infra, _placement):
         "--set",
         "api.application_id=API",
         "--application-strategy",
-        "shop:random",
+        "Shop:random",
         "--application-strategy",
         "api:best_fit",
         "--run-dir",
@@ -462,11 +483,30 @@ def transport(infra, _placement):
         "query",
         tmp_path / "ext",
         "--type=infrastructure",
-        "--metric=transport",
+        "--where=callback_id=transport",
+        "--where=callback_id=absent",
+        "--where=value=4",
         "--column=value",
     )["rows"] == [{"value": 4}]
     assert (tmp_path / "algorithms/custom_path.py.called").read_text().splitlines()
     assert (tmp_path / "aggregators/custom_cost.py.called").read_text().splitlines()
+    assert (
+        "Use application alias 'shop'"
+        in invoke(capsys, *args, "--application-node-asset=Shop:cpu", code=2)["message"]
+    )
+    replacements = {
+        "shop.application_id=Shop": "shop.application_id=Store",
+        "Shop:random": "Store:random",
+        "api=crud_api": "Store=crud_api",
+        "api.application_id=API": "Store.application_id=API",
+        "api:best_fit": "API:best_fit",
+    }
+    assert (
+        "Ambiguous application target: Store"
+        in invoke(capsys, *(replacements.get(arg, arg) for arg in args), code=2)[
+            "message"
+        ]
+    )
 
 
 def test_polars_lazy_report(tmp_path, capsys):
@@ -490,6 +530,11 @@ def test_polars_lazy_report(tmp_path, capsys):
     wide = invoke(capsys, *query, "--limit=4294967296")
     assert len(wide["rows"]) == 2 and not wide["truncated"]
     invoke(capsys, *query, "--application=F", code=2)
+    assert "COLUMN=VALUE" in invoke(capsys, *query, "--where=bad", code=2)["message"]
+    assert (
+        "Unknown columns"
+        in invoke(capsys, *query, "--where=node_id=a", code=2)["message"]
+    )
     invoke(capsys, "report", "query", result["run_dir"], "--type=invalid", code=2)
 
 
@@ -611,15 +656,9 @@ def test_imported_graphs(tmp_path, capsys):
         "infrastructure",
         "hierarchical",
         infra,
-        graph_format,
         "--set=infrastructure.n=10",
     )
-    assert (
-        invoke(capsys, "graph", "import", "infrastructure", infra, graph_format)[
-            "nodes"
-        ]
-        == 10
-    )
+    assert invoke(capsys, "graph", "import", "infrastructure", infra)["nodes"] == 10
     converted = tmp_path / "network.gml"
     convert = (
         "graph",
@@ -627,8 +666,6 @@ def test_imported_graphs(tmp_path, capsys):
         "infrastructure",
         infra,
         converted,
-        "--from=eclypse-json",
-        "--to=gml",
     )
     invoke(capsys, *convert)
     assert converted.exists()
@@ -646,7 +683,15 @@ def test_imported_graphs(tmp_path, capsys):
         code=2,
     )
     assert not rejected.exists()
+    formats = invoke(capsys, "graph", "formats", "application")
+    assert "docker-compose" in formats["import"] and "eclypse-json" in formats["export"]
     invoke(capsys, "graph", "export", "application", "sock_shop", app, graph_format)
+    assert (
+        "Destination already exists"
+        in invoke(capsys, "graph", "export", "application", "sock_shop", app, code=2)[
+            "message"
+        ]
+    )
     args = [
         f"--infrastructure-file={infra}",
         f"--application-file={app}",
@@ -733,11 +778,101 @@ def test_imported_graphs(tmp_path, capsys):
         (["--reporter", "csv", "--reporter", "csv"], "Duplicate reporter"),
         (["--application=sock_shop=crud_api"], "Application aliases must be unique"),
         (["--application-format=eclypse-json"], "--application-format requires"),
+        (["--infrastructure-policy=compose.chain"], "requires policy callables"),
     ],
 )
 def test_graph_composition_rejections(capsys, extra, message):
     result = invoke(capsys, "run", *BASE, "--max-steps", 1, *extra, code=2)
     assert message in result["message"]
+
+
+def test_infrastructure_only_run_imports_registered_aggregator(tmp_path, capsys):
+    from eclypse.graph import Infrastructure  # noqa: PLC0415
+    from eclypse.io import (  # noqa: PLC0415
+        InfrastructureContext,
+        dump_infrastructure,
+    )
+
+    file(
+        tmp_path,
+        "aggregators/sum_latency.py",
+        "def sum_latency(values): return sum(values)\n",
+    )
+    graph = Infrastructure("demo", path_assets_aggregators={"latency": sum})
+    graph.add_node("node")
+    source = tmp_path / "network.json"
+    context = InfrastructureContext(path_assets_aggregators={"sum_latency": sum})
+    dump_infrastructure(graph, source, infrastructure_context=context)
+    options = ("--project", tmp_path, "--infrastructure-file", source, "--max-steps=1")
+    error = invoke(capsys, "validate", *options, "--check-components", code=2)
+    assert "Unknown path aggregator: sum_latency" in error["message"]
+    file(
+        tmp_path,
+        "aggregators/max_latency.py",
+        "def max_latency(values): return max(values)\n",
+    )
+    error = invoke(
+        capsys,
+        "validate",
+        *options,
+        "--check-components",
+        "--path-aggregator=latency=sum_latency",
+        "--path-aggregator=sum_latency=max_latency",
+        code=2,
+    )
+    assert "Ambiguous path aggregator name: sum_latency" in error["message"]
+    run = invoke(
+        capsys,
+        "run",
+        *options,
+        "--path-aggregator=latency=sum_latency",
+        "--metric=alive_nodes",
+    )
+    assert run["application_ids"] == []
+    assert run["status"] == "completed"
+    report = invoke(
+        capsys,
+        "report",
+        "query",
+        run["run_dir"],
+        "--type=infrastructure",
+        "--column=value",
+    )
+    assert report["rows"] == [{"value": 1}]
+
+
+def test_workflow_application_is_discoverable_and_configurable(
+    tmp_path, capsys, monkeypatch
+):
+    from eclypse.builders import workflow as builders  # noqa: PLC0415
+    from eclypse.graph import Application  # noqa: PLC0415
+
+    assert (
+        invoke(capsys, "describe", "application", "workflow")["symbol"]
+        == "get_workflow"
+    )
+    calls = []
+
+    def build(workflow: str, num_tasks: int):
+        calls.append((workflow, num_tasks))
+        return Application(workflow)
+
+    monkeypatch.setattr(builders, "get_workflow", build)
+    validated = invoke(
+        capsys,
+        "validate",
+        *BASE[:4],
+        "--project",
+        tmp_path,
+        "--application=workflow",
+        "--set=application.workflow=montage",
+        "--set=application.num_tasks=25",
+        "--application-strategy=montage:best_fit",
+        "--max-steps=1",
+        "--check-components",
+    )
+    assert validated["components_checked"]
+    assert calls == [("montage", 25)]
 
 
 def test_callback_failure_is_reported_by_run(tmp_path, capsys):
@@ -789,6 +924,8 @@ def test_callback_failure_is_reported_by_run(tmp_path, capsys):
     assert error["code"] == "step_incomplete"
     assert error["details"]["reason"] == "failed"
     assert "callback failed" in error["message"]
+    failed_manifest = Path(error["details"]["run_dir"]) / "manifest.json"
+    assert json.loads(failed_manifest.read_text())["status"] == "failed"
     invoke(capsys, "session", "status", *project, code=2)
 
 

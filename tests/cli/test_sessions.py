@@ -1,7 +1,13 @@
 """Checks for session failure handling."""
 
+import sys
 from concurrent.futures import Future
 from contextlib import nullcontext
+from runpy import run_path
+from threading import (
+    Event,
+    Thread,
+)
 from types import SimpleNamespace
 
 import pytest
@@ -68,12 +74,14 @@ def test_launch_failure_is_recorded(tmp_path, monkeypatch):
     assert sessions.list_sessions(tmp_path)[0]["status"] == "failed"
 
 
-def test_worker_records_invalid_options(tmp_path):
+def test_worker_records_invalid_options(tmp_path, monkeypatch):
     session_id = "aa" * 6
     folder = sessions._directory(tmp_path, session_id)
     folder.mkdir(parents=True)
+    monkeypatch.setattr(sys, "argv", [sessions.__file__, str(tmp_path), session_id])
+    monkeypatch.delenv("ECLYPSE_CLI_STDERR", raising=False)
     with pytest.raises(FileNotFoundError):
-        sessions.serve(tmp_path, session_id)
+        run_path(sessions.__file__, run_name="__main__")
     assert sessions._state(folder)["status"] == "failed"
 
 
@@ -94,21 +102,39 @@ def test_worker_never_reuses_an_existing_run_directory(tmp_path, monkeypatch):
     assert sessions._state(folder)["status"] == "failed"
 
 
-def test_worker_stops_simulation_if_socket_breaks(tmp_path, monkeypatch):
+@pytest.mark.parametrize("outcome", ["stopped", "failed", "disconnected"])
+def test_worker_persists_session_outcome(tmp_path, monkeypatch, outcome):
     from eclypse import simulation  # noqa: PLC0415
 
     session_id = "0f" * 6
     folder = sessions._directory(tmp_path, session_id)
     folder.mkdir(parents=True)
     (folder / "options.json").write_text('{"node_assets":[],"edge_assets":[]}')
-    config = SimpleNamespace(events=[], path=tmp_path / "run")
+    config = SimpleNamespace(events=[], path=tmp_path / "run", to_dict=dict)
+    monkeypatch.setattr(sessions, "run_metadata", lambda *_: {"status": "running"})
     monkeypatch.syspath_prepend(str(tmp_path))
     monkeypatch.setattr(
         sessions,
         "Experiment",
-        lambda *_: SimpleNamespace(prepare=lambda **_: (object(), [], config)),
+        lambda *_: SimpleNamespace(
+            prepare=lambda **_: (object(), [("application", "strategy")], config)
+        ),
     )
+    config.events = [SimpleNamespace(name="checkpoint")]
+    finished = Event()
+    calls = []
     stopped = []
+
+    def wait():
+        if not finished.wait(timeout=5):
+            raise RuntimeError("test did not finish simulator")
+        if outcome == "failed":
+            raise RuntimeError("callback failed")
+
+    def stop(*, blocking=True):
+        stopped.append(blocking)
+        finished.set()
+
     monkeypatch.setattr(
         simulation,
         "Simulation",
@@ -117,7 +143,11 @@ def test_worker_stops_simulation_if_socket_breaks(tmp_path, monkeypatch):
             steps_completed=0,
             status=SimpleNamespace(name="RUNNING"),
             start=lambda: None,
-            stop=lambda: stopped.append(True),
+            register=lambda *values: calls.append(values),
+            step=lambda **kwargs: calls.append(kwargs),
+            trigger=calls.append,
+            stop=stop,
+            wait=wait,
         ),
     )
 
@@ -142,28 +172,72 @@ def test_worker_stops_simulation_if_socket_breaks(tmp_path, monkeypatch):
     def reset(_size):
         raise ConnectionResetError
 
-    connections = iter(
-        [
-            Client(SimpleNamespace(readline=reset)),
-            Client(SimpleNamespace(readline=lambda _: b"")),
-            Client(DroppedConnection()),
-        ]
-    )
+    replies = []
+
+    def connection(payload):
+        return Client(
+            SimpleNamespace(
+                readline=lambda _: payload, write=replies.append, flush=lambda: None
+            )
+        )
+
+    connections = [
+        Client(SimpleNamespace(readline=reset)),
+        Client(SimpleNamespace(readline=lambda _: b"")),
+        Client(DroppedConnection()),
+        connection(b'["status", null]'),
+        connection(b'["step", 2]'),
+        connection(b'["trigger", "checkpoint"]'),
+        connection(b'["trigger", "unknown"]'),
+    ]
+    if outcome == "stopped":
+        connections.append(connection(b'["stop", null]'))
 
     def accept():
-        try:
-            return next(connections), None
-        except StopIteration:
-            raise OSError("socket broke") from None
+        if not connections:
+            raise OSError("socket broke")
+        return connections.pop(0), None
 
     server = SimpleNamespace(bind=lambda _: None, listen=lambda: None, accept=accept)
-    monkeypatch.setattr(sessions.socket, "socket", lambda *_: nullcontext(server))
-    monkeypatch.setattr(sessions, "select", lambda *_: None)
-    monkeypatch.setattr(sessions, "_completion_notice", lambda *_: nullcontext(None))
-    with pytest.raises(OSError, match="socket broke"):
+    socket_api = SimpleNamespace(
+        AF_UNIX=sessions.socket.AF_UNIX,
+        socket=lambda *_: nullcontext(server),
+        socketpair=sessions.socket.socketpair,
+    )
+    monkeypatch.setattr(sessions, "socket", socket_api)
+    select = sessions.select
+
+    def ready(readers, *_):
+        if not connections and outcome == "failed":
+            finished.set()
+            assert select([readers[1]], [], [], 5)[0]
+
+    monkeypatch.setattr(sessions, "select", ready)
+    threads = []
+
+    def thread(**kwargs):
+        worker = Thread(**kwargs)
+        threads.append(worker)
+        return worker
+
+    monkeypatch.setattr(sessions, "Thread", thread)
+    if outcome == "disconnected":
+        with pytest.raises(OSError, match="socket broke"):
+            sessions.serve(tmp_path, session_id)
+    else:
         sessions.serve(tmp_path, session_id)
-    assert stopped == [True]
-    assert sessions._state(folder)["status"] == "failed"
+    for worker in threads:
+        worker.join(timeout=5)
+        assert not worker.is_alive()
+
+    assert (
+        stopped == {"stopped": [False], "disconnected": [True], "failed": []}[outcome]
+    )
+    assert calls == [("application", "strategy"), {"count": 2}, "checkpoint"]
+    assert b"Invalid session command" in replies[3]
+    terminal = "failed" if outcome == "disconnected" else outcome
+    assert sessions._state(folder)["status"] == terminal
+    assert sessions.manifest(config.path)["status"] == terminal
 
 
 @pytest.mark.parametrize("message", [None, "callback failed"])
@@ -177,7 +251,7 @@ def test_command_arriving_after_worker_finishes(tmp_path, message):
         SimpleNamespace(steps_completed=2),
         completed,
         tmp_path,
-        {"status": "running"},
+        {"status": "running", "run_dir": str(tmp_path / "run")},
         set(),
         "step",
         1,

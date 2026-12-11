@@ -49,6 +49,18 @@ def manifest(path: Path) -> dict:
     return json.loads(source.read_text(encoding="utf-8")) if source.exists() else {}
 
 
+def write_manifest(path: Path, data: dict) -> None:
+    """Publish run metadata atomically with the artifacts currently on disk."""
+    target = path / "manifest.json"
+    temporary = target.with_suffix(".tmp")
+    data["artifacts"] = {
+        child.name: str(child) for child in sorted(path.iterdir()) if child != temporary
+    }
+    data["artifacts"][target.name] = str(target)
+    temporary.write_text(encode_json(data, indent=2), encoding="utf-8")
+    temporary.replace(target)
+
+
 def _open_report(
     path: Path,
     stored: dict,

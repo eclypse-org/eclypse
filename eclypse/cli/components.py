@@ -195,7 +195,10 @@ def builtins(kind: str) -> dict[str, Component]:
         }
     if kind not in MODULES:
         return {}
-    return _module_components(kind, MODULES[kind])
+    components = _module_components(kind, MODULES[kind])
+    if kind == "application":
+        components.update(_module_components(kind, "eclypse.builders.workflow"))
+    return components
 
 
 def resolve(project: Path, kind: str, name: str) -> Component:

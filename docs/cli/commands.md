@@ -277,6 +277,7 @@ $ eclypse report query [OPTIONS] {run_dir}
 * `--metric <list[str]>`
 * `--application <list[str]>`
 * `--service <list[str]>`
+* `--where <list[str]>`: COLUMN=VALUE. Repeat a column to match any of its values.
 * `--column <list[str]>`
 * `--from-event <int range>`: [default: 0; x&gt;=0]
 * `--to-event <int range>`: [default: 9223372036854775807; x&gt;=0]
@@ -325,13 +326,14 @@ $ eclypse graph [OPTIONS] COMMAND [ARGS]...
 
 **Commands**:
 
-* `convert`: Convert a graph between explicit IO formats.
+* `convert`: Convert a graph between IO formats.
 * `import`: Import a graph and inspect its identity...
 * `export`: Export a named graph component.
+* `formats`: List registered import and export formats...
 
 ### `eclypse graph convert`
 
-Convert a graph between explicit IO formats.
+Convert a graph between IO formats.
 
 **Usage**:
 
@@ -347,8 +349,8 @@ $ eclypse graph convert [OPTIONS] {kind} {source} {destination}
 
 **Options**:
 
-* `--from <str>`: [required]
-* `--to <str>`: [required]
+* `--from <str>`: Source format. Defaults to suffix inference.
+* `--to <str>`: Destination format. Defaults to suffix inference.
 * `--help`: Show this message and exit.
 
 ### `eclypse graph import`
@@ -368,7 +370,7 @@ $ eclypse graph import [OPTIONS] {kind} {source}
 
 **Options**:
 
-* `--format <str>`: [required]
+* `--format <str>`: Input format. Defaults to suffix inference.
 * `--help`: Show this message and exit.
 
 ### `eclypse graph export`
@@ -389,9 +391,27 @@ $ eclypse graph export [OPTIONS] {kind} {name} {destination}
 
 **Options**:
 
-* `--format <str>`: [required]
+* `--format <str>`: Output format. Defaults to suffix inference.
 * `--set <list[str]>`
 * `--project <path>`: [default: .]
+* `--help`: Show this message and exit.
+
+### `eclypse graph formats`
+
+List registered import and export formats for a graph kind.
+
+**Usage**:
+
+```console
+$ eclypse graph formats [OPTIONS] {kind}
+```
+
+**Arguments**:
+
+* `kind <str>`: [required]
+
+**Options**:
+
 * `--help`: Show this message and exit.
 
 ## `eclypse session`

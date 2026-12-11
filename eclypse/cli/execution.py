@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import inspect
-import os
 import signal
 from contextlib import suppress
 from copy import deepcopy
@@ -25,10 +24,16 @@ from eclypse.cli.components import (
     selection,
 )
 from eclypse.cli.errors import CommandError
-from eclypse.cli.results import encode_json
+from eclypse.cli.results import write_manifest
 
 if TYPE_CHECKING:
     from pathlib import Path
+
+    from eclypse.graph import (
+        Application,
+        Infrastructure,
+    )
+    from eclypse.simulation import SimulationConfig
 
 _APPLICATION_COMPONENTS = {
     "application_strategy": "strategy",
@@ -88,7 +93,7 @@ class Experiment:
             values = options[key] or ()
             for value in (values,) if isinstance(values, str) else values:
                 alias, name = selection(value)
-                self.resolver.resolve(kind, name)
+                self.resolve_component(kind, name)
                 if kind != "algorithm":
                     targets.add(normal(self.parameter_target(kind, alias)))
         for config in self.application_components.values():
@@ -96,7 +101,7 @@ class Experiment:
                 kind = _APPLICATION_COMPONENTS[field]
                 for reference in references:
                     alias, name = selection(reference)
-                    self.resolver.resolve(kind, name)
+                    self.resolve_component(kind, name)
                     targets.add(normal(self.parameter_target(kind, alias)))
         for reference in self.path_aggregators.values():
             _, name = selection(reference)
@@ -125,13 +130,11 @@ class Experiment:
         scoped = self.application_components
         if opts["strategy"] or opts["default_strategy"]:
             return
-        named = {selection(value)[0] for value in opts["application"]}
-        covered = {
-            target
-            for target, config in scoped.items()
-            if config.get("application_strategy")
-        }
-        if named - covered or len(covered - named) < len(opts["application_file"]):
+        app_count = len(opts["application"]) + len(opts["application_file"])
+        if (
+            sum(bool(config.get("application_strategy")) for config in scoped.values())
+            < app_count
+        ):
             raise ValueError(_STRATEGY_REQUIRED)
 
     def check_composition(self) -> None:
@@ -193,9 +196,7 @@ class Experiment:
             for value in opts[field]:
                 target, colon, reference = value.partition(":")
                 if colon:
-                    if not target or (
-                        target not in aliases and not opts["application_file"]
-                    ):
+                    if not target:
                         raise ValueError(f"Unknown application target: {target}")
                 else:
                     if count != 1:
@@ -204,7 +205,7 @@ class Experiment:
                             "with multiple applications"
                         )
                     reference = target
-                    target = next(iter(aliases), "")
+                    target = ""
                 references = scoped.setdefault(target, {}).setdefault(field, [])
                 if field == "application_strategy" and references:
                     raise ValueError(
@@ -225,6 +226,16 @@ class Experiment:
             return "application"
         return alias
 
+    def resolve_component(self, kind: str, name: str):
+        """Reject built-in composition that requires Python policy objects."""
+        item = self.resolver.resolve(kind, name)
+        if item.source == "eclypse.policies.compose" and item.symbol == "chain":
+            raise ValueError(
+                "compose.chain requires policy callables. "
+                "Define the composed policy in policies/ and select it by name."
+            )
+        return item
+
     def component(  # noqa: C901
         self,
         kind: str,
@@ -236,7 +247,7 @@ class Experiment:
     ) -> Any:
         """Load a selected component and call its constructor if needed."""
         alias, name = selection(reference)
-        item = self.resolver.resolve(kind, name)
+        item = self.resolve_component(kind, name)
         obj = item.load()
         from eclypse.graph import (
             Application,
@@ -358,12 +369,7 @@ class Experiment:
             for key, reference in self.path_aggregators.items()
         }
         if opts["infrastructure_file"]:
-            from eclypse.io import load_infrastructure
-
-            graph = load_infrastructure(
-                self.project / opts["infrastructure_file"],
-                opts["infrastructure_format"],
-            )
+            graph = self._import_infrastructure(aggregators)
         else:
             graph = self.component(
                 "infrastructure",
@@ -374,41 +380,92 @@ class Experiment:
         self._add_policies(graph, opts["infrastructure_policy"])
         return graph
 
+    def _import_infrastructure(self, aggregators: dict[str, Any]) -> Infrastructure:
+        from eclypse.io import (
+            InfrastructureContext,
+            TOSCAInfrastructureContext,
+            load_infrastructure,
+        )
+        from eclypse.io._helpers import infer_format
+
+        source = self.project / self.options["infrastructure_file"]
+        format_ = self.options["infrastructure_format"] or infer_format(source)
+        registered: dict[str, Any] = {}
+        for asset, reference in self.path_aggregators.items():
+            alias, name = selection(reference)
+            aggregator = aggregators[asset]
+            for key in (asset, alias, name):
+                if registered.setdefault(key, aggregator) is not aggregator:
+                    raise ValueError(f"Ambiguous path aggregator name: {key}")
+        context_type = (
+            TOSCAInfrastructureContext if format_ == "tosca" else InfrastructureContext
+        )
+        return load_infrastructure(
+            source,
+            format_,
+            infrastructure_context=context_type(path_assets_aggregators=registered),
+        )
+
     def applications(self):
         """Construct applications, their policies and placement strategies."""
         opts = self.options
-        registered = []
-        scoped = self.application_components.copy()
+        applications = []
+        scoped = self.application_components
         for value in opts["application"]:
             alias, _ = selection(value)
-            config = scoped.pop(alias, {})
             kwargs = {}
             if opts["communication"]:
                 kwargs["communication_interface"] = opts["communication"]
             for scope in ("node", "edge"):
-                assets = self.assets(
-                    config.get(f"application_{scope}_asset", []), [], scope
-                )
+                field = f"application_{scope}_asset"
+                references = [
+                    *scoped.get("", {}).get(field, []),
+                    *scoped.get(alias, {}).get(field, []),
+                ]
+                assets = self.assets(references, [], scope)
                 if assets:
                     kwargs[f"{scope}_assets"] = assets
             app = self.component("application", value, injected=kwargs)
-            registered.append(self.configure_application(app, config))
+            applications.append((alias, app))
         for path in opts["application_file"]:
             from eclypse.io import load_application
 
             app = load_application(self.project / path, opts["application_format"])
-            config = scoped.pop("", {}).copy()
-            for field, references in scoped.pop(app.id, {}).items():
-                config[field] = [*config.get(field, []), *references]
-            if any(config.get(field) for field in _APPLICATION_ASSETS):
-                raise ValueError(f"{app.id}: {_IMPORTED_APPLICATION_ASSETS}")
-            registered.append(self.configure_application(app, config))
-        if scoped:
-            raise ValueError(f"Unknown application target: {', '.join(scoped)}")
-        ids = [app.id for app, _ in registered]
+            applications.append((None, app))
+        return self._configure_applications(applications)
+
+    def _configure_applications(
+        self, applications: list[tuple[str | None, Application]]
+    ):
+        ids = [app.id for _, app in applications]
         if len(set(ids)) != len(ids):
             raise ValueError("Application IDs must be unique")
-        return registered
+        configs: list[dict[str, list[str]]] = [{} for _ in applications]
+        for target, options in self.application_components.items():
+            matches = [
+                index
+                for index, (alias, app) in enumerate(applications)
+                if not target or target in (alias, app.id)
+            ]
+            if not matches:
+                raise ValueError(f"Unknown application target: {target}")
+            if len(matches) > 1:
+                raise ValueError(f"Ambiguous application target: {target}")
+            index = matches[0]
+            alias, app = applications[index]
+            if any(options.get(field) for field in _APPLICATION_ASSETS):
+                if alias is None:
+                    raise ValueError(f"{app.id}: {_IMPORTED_APPLICATION_ASSETS}")
+                if target and target != alias:
+                    raise ValueError(
+                        f"Use application alias '{alias}' for constructor asset options"
+                    )
+            for field, references in options.items():
+                configs[index].setdefault(field, []).extend(references)
+        return [
+            self.configure_application(app, config)
+            for (_, app), config in zip(applications, configs, strict=True)
+        ]
 
     def configure_application(self, app, config):
         """Apply graph-specific policies and select a placement strategy."""
@@ -501,6 +558,27 @@ class Experiment:
         return infra, apps, config
 
 
+def run_metadata(
+    experiment: Experiment,
+    infra: Infrastructure,
+    apps: list[Application],
+    config: SimulationConfig,
+) -> dict[str, Any]:
+    """Describe a run irrespective of how its simulator is controlled."""
+    path = cast("Path", config.path)
+    return {
+        "status": "running",
+        "mode": "emulation" if config.remote else "simulation",
+        "seed": config.seed,
+        "infrastructure_id": infra.id,
+        "application_ids": [app.id for app in apps],
+        "run_dir": str(path),
+        "framework_version": __version__,
+        "project": str(experiment.project),
+        "components": experiment.components,
+    }
+
+
 def run_experiment(experiment: Experiment) -> dict[str, Any]:
     """Run to completion, saving a manifest for full or partial results."""
     from eclypse.simulation import Simulation
@@ -508,22 +586,10 @@ def run_experiment(experiment: Experiment) -> dict[str, Any]:
     infra, apps, config = experiment.prepare()
     path = cast("Path", config.path)
     path.mkdir(parents=True, exist_ok=False)
-    manifest = path / "manifest.json"
-    result = {
-        "status": "running",
-        "mode": "emulation" if config.remote else "simulation",
-        "seed": config.seed,
-        "infrastructure_id": infra.id,
-        "application_ids": [app.id for app, _ in apps],
-        "run_dir": str(path),
-        "framework_version": __version__,
-        "project": str(experiment.project),
-        "components": experiment.components,
-        "artifacts": {"manifest": str(manifest)},
-    }
+    result = run_metadata(experiment, infra, [app for app, _ in apps], config)
     interrupted = False
     simulation = None
-    details = {"run_dir": str(path), "manifest": str(manifest)}
+    details = {"run_dir": str(path), "manifest": str(path / "manifest.json")}
 
     def interrupt(_signum, _frame):
         nonlocal interrupted
@@ -560,10 +626,5 @@ def run_experiment(experiment: Experiment) -> dict[str, Any]:
         ) from exc
     finally:
         signal.signal(signal.SIGINT, previous)
-        artifacts = cast("dict[str, Any]", result["artifacts"])
-        for child in sorted(path.iterdir()):
-            artifacts[child.name] = str(child)
-        temp = manifest.with_suffix(".tmp")
-        temp.write_text(encode_json(result, indent=2), encoding="utf-8")
-        os.replace(temp, manifest)
+        write_manifest(path, result)
     return result
