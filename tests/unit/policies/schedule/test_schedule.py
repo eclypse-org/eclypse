@@ -4,40 +4,24 @@ import pytest
 
 from eclypse import policies
 from eclypse.graph.asset_graph import AssetGraph
-from eclypse.graph.assets import Additive
 
 
-def test_schedule_wrappers_control_policy_timing():
-    graph = AssetGraph(
-        "scheduled",
-        attr_init="min",
-        node_assets={"cpu": Additive(0, 100)},
-        update_policies=[
-            policies.every(
-                2,
-                lambda graph: graph.nodes["a"].update(cpu=graph.nodes["a"]["cpu"] + 1),
-            ),
-            policies.after(
-                1,
-                lambda graph: graph.nodes["a"].update(cpu=graph.nodes["a"]["cpu"] + 1),
-            ),
-            policies.between(
-                1,
-                2,
-                lambda graph: graph.nodes["a"].update(cpu=graph.nodes["a"]["cpu"] + 1),
-            ),
-            policies.at(
-                2,
-                lambda graph: graph.nodes["a"].update(cpu=graph.nodes["a"]["cpu"] + 1),
-            ),
-        ],
-    )
-    graph.add_node("a", cpu=0)
-
-    for _ in range(4):
+@pytest.mark.parametrize(
+    ("wrap", "expected"),
+    [
+        (lambda fn: policies.every(2, fn), [0, 2]),
+        (lambda fn: policies.after(1, fn), [1, 2, 3]),
+        (lambda fn: policies.between(1, 2, fn), [1, 2]),
+        (lambda fn: policies.at(2, fn), [2]),
+    ],
+)
+def test_schedule_wrappers_control_policy_timing(wrap, expected):
+    calls = []
+    graph = AssetGraph("scheduled")
+    graph.update_policies = [wrap(lambda _: calls.append(_step))]
+    for _step in range(4):
         graph.evolve()
-
-    assert graph.nodes["a"]["cpu"] == 8
+    assert calls == expected
 
 
 def test_schedule_wrapper_validation_errors():
@@ -84,29 +68,24 @@ def test_schedule_wrapper_validation_errors():
         policies.cooldown(-1, noop)
 
 
-def test_additional_schedule_wrappers_control_policy_timing():
-    graph = AssetGraph(
-        "scheduled", node_assets={"cpu": Additive(0, 100)}, attr_init="min"
-    )
-    graph.add_node("a", cpu=0)
-
-    def increment(target_graph):
-        target_graph.nodes["a"]["cpu"] += 1
-
-    wrappers = [
-        policies.at([1, 3], increment),
-        policies.until(1, increment),
-        policies.repeat(2, increment),
-        policies.with_probability(1.0, increment),
-        policies.jittered_every(2, increment, jitter=0),
-        policies.cooldown(1, increment),
-    ]
-
-    for _ in range(4):
-        for wrapper in wrappers:
-            wrapper(graph)
-
-    assert graph.nodes["a"]["cpu"] == 14
+@pytest.mark.parametrize(
+    ("wrap", "expected"),
+    [
+        (lambda fn: policies.at([1, 3], fn), [1, 3]),
+        (lambda fn: policies.until(1, fn), [0, 1]),
+        (lambda fn: policies.repeat(2, fn), [0, 1]),
+        (lambda fn: policies.with_probability(1.0, fn), [0, 1, 2, 3]),
+        (lambda fn: policies.jittered_every(2, fn, jitter=0), [0, 2]),
+        (lambda fn: policies.cooldown(1, fn), [0, 2]),
+    ],
+)
+def test_additional_schedule_wrappers_control_policy_timing(wrap, expected):
+    calls = []
+    graph = AssetGraph("scheduled")
+    policy = wrap(lambda _: calls.append(_step))
+    for _step in range(4):
+        policy(graph)
+    assert calls == expected
 
 
 @pytest.mark.parametrize(("offset", "expected"), [(-2, [0, 1, 2, 3, 4]), (2, [0, 3])])

@@ -7,6 +7,7 @@ build:
   jobs:
     build:
       html:
+        - uv run --no-sync --no-dev typer eclypse.cli.main utils docs --name eclypse --title "Command reference" --output docs/cli/commands.md
         - uv run --no-sync --no-dev zensical build --strict
     post_build:
       - mkdir -p "$READTHEDOCS_OUTPUT/html/"

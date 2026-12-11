@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import asyncio
 from types import SimpleNamespace
+from unittest.mock import AsyncMock
 
 import pytest
 
@@ -68,6 +69,30 @@ def test_wait_reports_write_failure_only_after_shutdown(
             simulator.wait(timeout=0)
     finally:
         simulator._event_loop.close()
+
+
+@pytest.mark.parametrize("phase", ["start", "stop"])
+@pytest.mark.asyncio
+async def test_strict_wait_reports_startup_or_shutdown_failure(
+    simulation_config, sample_infrastructure, phase
+):
+    simulator = Simulator(sample_infrastructure, simulation_config)
+    simulator._event_loop.close()
+    simulator._reporter = SimpleNamespace(
+        start=AsyncMock(), stop=AsyncMock(), error=None
+    )
+    failure = OSError(f"reporter {phase} failed")
+    getattr(simulator._reporter, phase).side_effect = failure
+
+    await simulator._handle_event_error(TimeoutError("callback timeout"))
+    assert simulator._runtime_error is None
+    simulation_config.strict_runtime = True
+
+    with pytest.raises(OSError, match=str(failure)):
+        await simulator.run()
+    assert simulator.status is SimulationState.IDLE
+    with pytest.raises(RuntimeError, match=str(failure)):
+        simulator.wait(timeout=0)
 
 
 @pytest.mark.asyncio

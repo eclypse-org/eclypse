@@ -211,11 +211,15 @@ def list_parquet_parts(path: Path) -> list[Path]:
 
 def load_jsonl_rows(path: Path, report_type: str) -> list[dict[str, Any]]:
     """Load JSONL report entries and normalise them into tabular rows."""
+    return list(iter_jsonl_rows(path, report_type))
+
+
+def iter_jsonl_rows(path: Path, report_type: str) -> Iterable[dict[str, Any]]:
+    """Yield normalised report rows without loading the entire JSONL file."""
     path = Path(path)
     if not path.exists():
         raise FileNotFoundError(f'No JSONL file found at "{path}".')
 
-    rows: list[dict[str, Any]] = []
     columns = get_report_columns(report_type)
     payload_columns = columns[4:]
 
@@ -236,9 +240,7 @@ def load_jsonl_rows(path: Path, report_type: str) -> list[dict[str, Any]]:
                 row = base_row.copy()
                 for idx, column in enumerate(payload_columns):
                     row[column] = payload[idx] if idx < len(payload) else None
-                rows.append(row)
-
-    return rows
+                yield row
 
 
 def _iter_json_payload_rows(data: Any) -> Iterable[list[Any]]:

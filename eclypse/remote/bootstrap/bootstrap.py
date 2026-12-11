@@ -35,6 +35,7 @@ class RemoteBootstrap:
     _node_class: type[Any] = field(repr=False)
     ray_options_factory: RayOptionsFactory
     env_vars: dict[str, str]
+    ray_address: str | None
     node_args: dict[str, Any]
 
     def __init__(
@@ -42,6 +43,8 @@ class RemoteBootstrap:
         sim_class: type[RemoteSimulator] | None = None,
         node_class: type[RemoteNode] | None = None,
         ray_options_factory: RayOptionsFactory | None = None,
+        *,
+        ray_address: str | None = None,
         **node_args,
     ):
         """Create a new RemoteBootstrap.
@@ -50,6 +53,7 @@ class RemoteBootstrap:
             sim_class (type[RemoteSimulator] | None): The remote simulator class.
             node_class (type[RemoteNode] | None): The remote node class.
             ray_options_factory (RayOptionsFactory | None): The Ray options factory.
+            ray_address: Explicit Ray address, `local`, or `auto`.
             **node_args: The arguments for the remote node.
         """
         self._sim_class = sim_class or _get_default_remote_simulator_class()
@@ -58,6 +62,7 @@ class RemoteBootstrap:
             ray_options_factory if ray_options_factory else RayOptionsFactory()
         )
         self.env_vars = {}
+        self.ray_address = ray_address
         self.node_args = node_args
 
     def build(
@@ -66,7 +71,10 @@ class RemoteBootstrap:
         simulation_config: SimulationConfig | None = None,
     ):
         """Build the remote simulation."""
-        ray_backend.init(runtime_env={"env_vars": self.env_vars})
+        ray_options = (
+            {"address": self.ray_address} if self.ray_address is not None else {}
+        )
+        ray_backend.init(runtime_env={"env_vars": self.env_vars}, **ray_options)
 
         remote_nodes = [
             _create_remote(

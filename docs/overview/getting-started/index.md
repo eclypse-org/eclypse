@@ -9,6 +9,8 @@ strategies, events, infrastructure models, and simulation parameters.
 
 ## Happy paths
 
+Prefer using a terminal? Start with the [CLI guide](../../cli/index.md).
+
 <div class="grid cards" markdown>
 
 -   **[1. Run a minimal local simulation](minimal-local-run.md)**

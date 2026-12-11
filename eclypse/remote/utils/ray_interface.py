@@ -29,13 +29,15 @@ class RayInterface:
         self._backend = None
         os.environ.update(DEFAULT_RAY_RUNTIME_ENV_VARS)
 
-    def init(self, runtime_env: dict[str, Any]):
+    def init(self, runtime_env: dict[str, Any], *, address: str | None = None):
         """Initialize the Ray backend with the given runtime environment.
 
         Args:
             runtime_env (dict[str, Any]): The runtime environment to use for Ray.
+            address: Explicit Ray address, `local`, or `auto`.
         """
-        self.backend.init(runtime_env=runtime_env)
+        options = {"address": address} if address is not None else {}
+        self.backend.init(runtime_env=runtime_env, **options)
 
     def get(self, obj: ObjectRef) -> Any:
         """Get the result of a Ray task or a list of Ray tasks.

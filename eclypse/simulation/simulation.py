@@ -109,7 +109,9 @@ class Simulation:
             ) as handle:
                 json.dump(self._sim_config.to_dict(), handle, indent=4)
 
-        _local_remote_event_call(self.simulator, self.remote, START_EVENT)
+        started = _local_remote_event_call(self.simulator, self.remote, START_EVENT)
+        if self.remote and self._sim_config.strict_runtime:
+            ray_backend.get(started)
         self._finished_logged = False
         self._log_configuration()
         self.logger.log("ECLYPSE", "Simulation started.")
@@ -146,16 +148,22 @@ class Simulation:
 
     def trigger(self, event_name: str):
         """Fire an event in the simulation."""
-        return _local_remote_event_call(
+        _local_remote_event_call(
             self.simulator,
             self.remote,
             "trigger",
             event_name,
         )
 
-    def step(self):
-        """Run a single step of the simulation by triggering the driving event."""
-        return self.trigger(DRIVING_EVENT)
+    def step(self, count: int = 1):
+        """Request one or more activations of the driving event."""
+        if count <= 0:
+            raise ValueError("Step count must be positive.")
+        if count == 1:
+            return self.trigger(DRIVING_EVENT)
+        _local_remote_event_call(
+            self.simulator, self.remote, "trigger", DRIVING_EVENT, count=count
+        )
 
     def stop(self, blocking: bool = True):
         """Stop the simulation."""
@@ -167,8 +175,8 @@ class Simulation:
         """Wait for the simulation to finish, with graceful Ctrl+C handling.
 
         Raises:
-            RuntimeError: Reporting failed and the completed report is incomplete.
-                Remote simulations surface this error through Ray.
+            RuntimeError: The reporter failed, or strict runtime mode detected
+                an event or shutdown failure. Remote errors surface through Ray.
         """
         interrupted = False
         while True:
@@ -262,7 +270,7 @@ class Simulation:
     @property
     def logger(self) -> Logger:
         """Logger bound to the simulation component."""
-        return self._logger.bind(id="Simulation")
+        return cast("Logger", self._logger.bind(id="Simulation"))
 
     @property
     def status(self) -> SimulationState:
@@ -278,6 +286,16 @@ class Simulation:
     def path(self) -> Path:
         """Filesystem path where simulation outputs are stored."""
         return cast("Path", self._sim_config.path)
+
+    @property
+    def steps_completed(self) -> int:
+        """Return driving events completed, including their queued callbacks."""
+        if self.remote:
+            return cast(
+                "int",
+                ray_backend.get(self.simulator.get_steps_completed.remote()),  # type: ignore[attr-defined]
+            )
+        return self.simulator.get_steps_completed()
 
     @property
     def report(self) -> Report:
@@ -341,4 +359,4 @@ def _local_remote_event_call(
             else lambda *args, **kwargs: sim.trigger(fn, *args, **kwargs)
         )
 
-    sim_fn(*args, **kwargs)
+    return sim_fn(*args, **kwargs)

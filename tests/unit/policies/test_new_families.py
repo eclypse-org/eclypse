@@ -47,8 +47,13 @@ def test_workload_family_updates_load_values():
     graph.nodes["a"]["users"] = 0
     graph.edges["a", "b"]["traffic"] = 0
 
-    policies.workload.arrival_process(2, node_assets="users")(graph)
-    assert graph.nodes["a"]["users"] >= 0
+    arrivals = policies.workload.arrival_process(2, node_assets="users")
+    for _ in range(20):
+        before = graph.nodes["a"]["users"]
+        arrivals(graph)
+        assert graph.nodes["a"]["users"] >= before
+    assert graph.nodes["a"]["users"] > 0
+    assert graph.nodes["b"].get("users") is None
 
     policies.workload.traffic_matrix({("a", "b"): 12})(graph)
     assert graph.edges["a", "b"]["traffic"] == 12
@@ -64,7 +69,7 @@ def test_workload_family_updates_load_values():
     )
     policy(graph)
     policy(graph)
-    assert graph.nodes["a"]["cpu"] >= 80
+    assert graph.nodes["a"]["cpu"] == 160
 
     with pytest.raises(ValueError):
         policies.workload.arrival_process(-1, node_assets="users")
@@ -102,8 +107,12 @@ def test_topology_family_mutates_graph_structure():
     policies.topology.add_edge("b", "c", latency=1, bandwidth=1)(graph)
     assert graph.has_edge("b", "c")
 
+    before_edges = set(graph.edges)
     policies.topology.rewire([("a", "b")], probability=1.0)(graph)
     assert not graph.has_edge("a", "b")
+    assert graph.number_of_edges() == len(before_edges)
+    assert len(set(graph.edges) - before_edges) == 1
+    assert all(source != target for source, target in graph.edges)
 
     policies.topology.churn(
         add_probability=1.0,

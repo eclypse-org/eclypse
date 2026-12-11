@@ -209,6 +209,8 @@ def test_auto_simulation_runtime_stops_after_event_failure(
     sample_application,
     static_strategy,
 ):
+    calls = []
+
     @once_at(
         step=0,
         event_type="simulation",
@@ -216,6 +218,7 @@ def test_auto_simulation_runtime_stops_after_event_failure(
         verbose=True,
     )
     def failing_runtime_event(*_args):
+        calls.append("failed")
         raise RuntimeError("boom")
 
     config = SimulationConfig(
@@ -233,3 +236,5 @@ def test_auto_simulation_runtime_stops_after_event_failure(
     simulation.wait(timeout=10)
 
     assert simulation.status is SimulationState.IDLE
+    assert calls == ["failed"]
+    assert simulation.steps_completed < 5

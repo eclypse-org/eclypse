@@ -88,6 +88,9 @@ class RemoteSimulator(Simulator):
             )
             while self._monitor_count < sent:
                 await asyncio.sleep(FLOAT_EPSILON)
+        except Exception as exc:
+            self._runtime_error = self._runtime_error or exc
+            raise
         finally:
             await super()._finalize_shutdown()
 

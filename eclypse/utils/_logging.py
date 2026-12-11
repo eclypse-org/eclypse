@@ -46,21 +46,22 @@ def config_logger():
 
     level = os.getenv(LOG_LEVEL, "ECLYPSE")
     file = os.getenv(LOG_FILE)
+    cli = os.getenv("ECLYPSE_CLI_STDERR") == "1"
 
     handlers = [
         {
-            "sink": stdout,
+            "sink": stderr if cli else stdout,
             "filter": _is_not_eclypse,
             "format": fmt,
-            "colorize": True,
+            "colorize": not cli or stderr.isatty(),
             "level": level,
             "enqueue": True,
         },
         {
-            "sink": stdout,
+            "sink": stderr if cli else stdout,
             "filter": _is_eclypse,
             "format": eclypse_fmt,
-            "colorize": True,
+            "colorize": not cli or stderr.isatty(),
             "level": level,
             "enqueue": True,
         },
@@ -68,7 +69,7 @@ def config_logger():
             "sink": stderr,
             "filter": _is_eclypse_exception,
             "format": exception_fmt,
-            "colorize": True,
+            "colorize": not cli or stderr.isatty(),
             "level": level,
             "enqueue": True,
         },

@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import os
+from copy import deepcopy
 from time import time
 from typing import (
     TYPE_CHECKING,
@@ -477,33 +478,36 @@ def get_default_metrics():
             - step number
             - simulation time
     """
-    return [
-        # REQUIRED ASSETS
-        required_cpu,
-        required_ram,
-        required_storage,
-        required_gpu,
-        required_latency,
-        required_bandwidth,
-        # FEATURED ASSETS
-        featured_cpu,
-        featured_ram,
-        featured_storage,
-        featured_gpu,
-        featured_latency,
-        featured_bandwidth,
-        # APPLICATION
-        placement_mapping,
-        response_time,
-        # INFRASTRUCTURE
-        alive_nodes,
-        # SIMULATION
-        seed,
-        StepNumber(),
-        SimulationTime(),
-        # REMOTE
-        step_result,
-    ]
+    # Config and simulators mutate metrics, so keep the exported templates pristine.
+    return deepcopy(
+        [
+            # REQUIRED ASSETS
+            required_cpu,
+            required_ram,
+            required_storage,
+            required_gpu,
+            required_latency,
+            required_bandwidth,
+            # FEATURED ASSETS
+            featured_cpu,
+            featured_ram,
+            featured_storage,
+            featured_gpu,
+            featured_latency,
+            featured_bandwidth,
+            # APPLICATION
+            placement_mapping,
+            response_time,
+            # INFRASTRUCTURE
+            alive_nodes,
+            # SIMULATION
+            seed,
+            StepNumber(),
+            SimulationTime(),
+            # REMOTE
+            step_result,
+        ]
+    )
 
 
 __all__ = [

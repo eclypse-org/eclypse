@@ -48,6 +48,13 @@ See the [installation guide](https://eclypse.readthedocs.io/en/latest/overview/i
 
 ## Quickstart
 
+### Command line
+
+You can also use ECLYPSE from the command line. See the [CLI guide](https://eclypse.readthedocs.io/en/latest/cli/)
+for examples and the command reference.
+
+### Python
+
 Save this as `quickstart.py`. It builds a 20-node infrastructure and a Sock Shop application, runs 20 simulation steps with random placement and a built-in CPU degradation policy, then reads the collected metrics.
 
 ```python

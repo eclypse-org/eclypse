@@ -61,6 +61,11 @@ nav = [
       "overview/examples/user_distribution.md",
     ] },
   ] },
+  { "CLI" = [
+    "cli/index.md",
+    "cli/run.md",
+    "cli/commands.md",
+  ] },
   # filled by api-autonav
   { "Reference" = "reference/" },
   { "Changelog" = "changelog.md" },
@@ -131,6 +136,7 @@ pymdownx.tabbed.combine_header_slug = true
 
 [project.plugins.api-autonav]
 modules = ["eclypse"]
+exclude = ["eclypse.cli"]
 nav_section_title = "Reference"
 
 [project.plugins.mkdocstrings.handlers.python]

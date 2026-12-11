@@ -29,10 +29,12 @@ def test_uniform_distribution_policy_changes_only_selected_resources():
 
 def test_uniform_distribution_validation_and_derived_asset_selection():
     with pytest.raises(ValueError):
-        policies.distribution.uniform(node_distribution=(2.0, 1.0))
+        policies.distribution.uniform(node_assets="cpu", node_distribution=(2.0, 1.0))
 
     with pytest.raises(ValueError):
-        policies.distribution.uniform(edge_distribution=(2.0, 1.0))
+        policies.distribution.uniform(
+            edge_assets="bandwidth", edge_distribution=(2.0, 1.0)
+        )
 
     with pytest.raises(ValueError):
         policies.distribution.uniform()
@@ -109,7 +111,7 @@ def test_normal_distribution_policy_applies_selected_gaussian_multipliers():
 
 def test_normal_distribution_policy_validates_std_and_supports_per_asset_overrides():
     with pytest.raises(ValueError):
-        policies.distribution.normal(node_distribution=(1.0, -0.1))
+        policies.distribution.normal(node_assets="cpu", node_distribution=(1.0, -0.1))
 
     graph = build_graph()
     policies.distribution.normal(
@@ -166,12 +168,28 @@ def test_lognormal_distribution_policy_applies_selected_multipliers():
 
 def test_lognormal_distribution_validates_sigma():
     with pytest.raises(ValueError):
-        policies.distribution.lognormal(node_distribution=(0.0, -0.1))
+        policies.distribution.lognormal(
+            node_assets="cpu", node_distribution=(0.0, -0.1)
+        )
 
 
-def test_beta_distribution_uses_graph_rng_reproducibly():
+def test_beta_distribution_uses_graph_rng_reproducibly(monkeypatch):
     first_graph = build_graph()
     second_graph = build_graph()
+    for graph in (first_graph, second_graph):
+        policies.distribution.beta(node_assets="cpu", node_distribution=(2.0, 3.0))(
+            graph
+        )
+    assert first_graph.nodes["a"]["cpu"] == second_graph.nodes["a"]["cpu"]
+    samples = []
+
+    def sample(*parameters):
+        samples.append(parameters)
+        return 0.25
+
+    for graph in (first_graph, second_graph):
+        graph.nodes["a"]["cpu"] = 80.0
+        monkeypatch.setattr(graph.rnd, "betavariate", sample)
 
     first_policy = policies.distribution.beta(
         node_assets="cpu",
@@ -189,21 +207,38 @@ def test_beta_distribution_uses_graph_rng_reproducibly():
     first_policy(first_graph)
     second_policy(second_graph)
 
+    assert first_graph.nodes["a"]["cpu"] == 20.0
     assert first_graph.nodes["a"]["cpu"] == second_graph.nodes["a"]["cpu"]
     assert (
         first_graph.edges["a", "b"]["latency"]
         == second_graph.edges["a", "b"]["latency"]
     )
 
+    assert samples == [(2.0, 3.0)] * 6
+
 
 def test_beta_distribution_validates_parameters():
     with pytest.raises(ValueError):
-        policies.distribution.beta(node_distribution=(0.0, 1.0))
+        policies.distribution.beta(node_assets="cpu", node_distribution=(0.0, 1.0))
 
 
-def test_gamma_distribution_uses_graph_rng_reproducibly():
+def test_gamma_distribution_uses_graph_rng_reproducibly(monkeypatch):
     first_graph = build_graph()
     second_graph = build_graph()
+    for graph in (first_graph, second_graph):
+        policies.distribution.gamma(node_assets="cpu", node_distribution=(2.0, 0.5))(
+            graph
+        )
+    assert first_graph.nodes["a"]["cpu"] == second_graph.nodes["a"]["cpu"]
+    samples = []
+
+    def sample(*parameters):
+        samples.append(parameters)
+        return 0.25
+
+    for graph in (first_graph, second_graph):
+        graph.nodes["a"]["cpu"] = 80.0
+        monkeypatch.setattr(graph.rnd, "gammavariate", sample)
 
     first_policy = policies.distribution.gamma(
         node_assets="cpu",
@@ -221,16 +256,19 @@ def test_gamma_distribution_uses_graph_rng_reproducibly():
     first_policy(first_graph)
     second_policy(second_graph)
 
+    assert first_graph.nodes["a"]["cpu"] == 20.0
     assert first_graph.nodes["a"]["cpu"] == second_graph.nodes["a"]["cpu"]
     assert (
         first_graph.edges["a", "b"]["latency"]
         == second_graph.edges["a", "b"]["latency"]
     )
 
+    assert samples == [(2.0, 0.5)] * 6
+
 
 def test_gamma_distribution_validates_parameters():
     with pytest.raises(ValueError):
-        policies.distribution.gamma(node_distribution=(-1.0, 1.0))
+        policies.distribution.gamma(node_assets="cpu", node_distribution=(-1.0, 1.0))
 
 
 def test_triangular_distribution_applies_selected_multipliers():
@@ -249,10 +287,14 @@ def test_triangular_distribution_applies_selected_multipliers():
 
 def test_triangular_distribution_validates_shape():
     with pytest.raises(ValueError):
-        policies.distribution.triangular(node_distribution=(2.0, 1.0, 1.5))
+        policies.distribution.triangular(
+            node_assets="cpu", node_distribution=(2.0, 1.0, 1.5)
+        )
 
     with pytest.raises(ValueError):
-        policies.distribution.triangular(node_distribution=(1.0, 2.0, 3.0))
+        policies.distribution.triangular(
+            node_assets="cpu", node_distribution=(1.0, 2.0, 3.0)
+        )
 
 
 def test_truncated_normal_distribution_applies_selected_multipliers():
@@ -273,13 +315,15 @@ def test_truncated_normal_distribution_applies_selected_multipliers():
 
 def test_truncated_normal_distribution_validates_bounds():
     with pytest.raises(ValueError):
-        policies.distribution.truncated_normal(node_distribution=(1.0, -0.1))
+        policies.distribution.truncated_normal(
+            node_assets="cpu", node_distribution=(1.0, -0.1)
+        )
 
     with pytest.raises(ValueError):
-        policies.distribution.truncated_normal(lower=2.0, upper=1.0)
+        policies.distribution.truncated_normal(node_assets="cpu", lower=2.0, upper=1.0)
 
     with pytest.raises(ValueError):
-        policies.distribution.truncated_normal(max_attempts=0)
+        policies.distribution.truncated_normal(node_assets="cpu", max_attempts=0)
 
 
 def test_categorical_distribution_applies_selected_multipliers():
@@ -313,16 +357,20 @@ def test_categorical_distribution_supports_weights_and_overrides():
 
 def test_categorical_distribution_validates_inputs():
     with pytest.raises(ValueError):
-        policies.distribution.categorical(node_distribution=[])
+        policies.distribution.categorical(node_assets="cpu", node_distribution=[])
 
     with pytest.raises(ValueError):
-        policies.distribution.categorical(node_weights=[1.0, 2.0])
+        policies.distribution.categorical(node_assets="cpu", node_weights=[1.0, 2.0])
 
     with pytest.raises(ValueError):
-        policies.distribution.categorical(node_distribution=[1.0], node_weights=[-1.0])
+        policies.distribution.categorical(
+            node_assets="cpu", node_distribution=[1.0], node_weights=[-1.0]
+        )
 
     with pytest.raises(ValueError):
-        policies.distribution.categorical(node_distribution=[1.0], node_weights=[0.0])
+        policies.distribution.categorical(
+            node_assets="cpu", node_distribution=[1.0], node_weights=[0.0]
+        )
 
     with pytest.raises(ValueError):
         policies.distribution.categorical(node_asset_weights={"cpu": [1.0]})
@@ -361,7 +409,7 @@ def test_new_distribution_policies_apply_numeric_multipliers():
     assert graph.edges["a", "b"]["latency"] == 30
 
 
-def test_new_distribution_policies_validate_and_use_seeded_rng():
+def test_new_distribution_policies_validate_and_use_seeded_rng(monkeypatch):
     with pytest.raises(ValueError):
         policies.distribution.bernoulli(
             node_assets="cpu", node_distribution=(1.5, 1, 0)
@@ -379,22 +427,35 @@ def test_new_distribution_policies_validate_and_use_seeded_rng():
     with pytest.raises(ValueError):
         policies.distribution.discrete(node_assets="cpu", node_distribution=[(1, 0)])
 
-    first_graph = build_graph()
-    second_graph = build_graph()
-    for builder, distribution in [
-        (policies.distribution.exponential, 1.0),
-        (policies.distribution.poisson, 2.0),
-        (policies.distribution.pareto, 2.0),
-        (policies.distribution.weibull, (1.0, 2.0)),
+    for builder, distribution, method, parameters in [
+        (policies.distribution.exponential, 1.0, "expovariate", (1.0,)),
+        (policies.distribution.pareto, 2.0, "paretovariate", (2.0,)),
+        (policies.distribution.weibull, (1.0, 2.0), "weibullvariate", (1.0, 2.0)),
     ]:
-        first_policy = builder(node_assets="cpu", node_distribution=distribution)
-        second_policy = builder(node_assets="cpu", node_distribution=distribution)
-        first_policy(first_graph)
-        second_policy(second_graph)
+        samples = []
 
-    assert first_graph.nodes["a"]["cpu"] == second_graph.nodes["a"]["cpu"]
+        def sample(*args, samples=samples):
+            samples.append(args)
+            return 1.5
+
+        graph = build_graph()
+        monkeypatch.setattr(graph.rnd, method, sample)
+        policy = builder(node_assets="cpu", node_distribution=distribution)
+        policy(graph)
+        assert graph.nodes["a"]["cpu"] == 120
+        assert graph.nodes["b"]["cpu"] == 75
+        assert graph.nodes["a"]["ram"] == 32
+        assert samples == [parameters] * 2
+
+    graph = build_graph()
+    policies.distribution.poisson(node_assets="cpu", node_distribution=0)(graph)
+    assert graph.nodes["a"]["cpu"] == graph.nodes["b"]["cpu"] == 0
     assert _sample_poisson(random.Random(1), 0) == 0
-    assert _sample_poisson(random.Random(1), 31) >= 0
+    rng = random.Random(7)
+    counts = [_sample_poisson(rng, 31) for _ in range(200)]
+    assert all(value >= 0 and value == int(value) for value in counts)
+    assert len(set(counts)) > 1
+    assert sum(counts) / len(counts) == pytest.approx(31, rel=0.15)
 
     class AlwaysOutOfBoundsRandom:
         def gauss(self, *_args):

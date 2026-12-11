@@ -9,6 +9,7 @@ Polars is imported lazily so that it remains an optional dependency.
 from __future__ import annotations
 
 from importlib import import_module
+from sys import maxsize
 from typing import (
     TYPE_CHECKING,
     Any,
@@ -132,7 +133,11 @@ class PolarsLazyBackend(FrameBackend):
     ) -> LazyFrame:
         """Filter rows where `col` is within a range and matches the given step."""
         pl = self._pl
-        expr = (pl.col(col) >= start) & (pl.col(col) <= stop)
+        if start > maxsize:
+            return df.limit(0)
+        expr = pl.col(col) >= start
+        if stop <= maxsize:
+            expr = expr & (pl.col(col) <= stop)
         if step > 1:
             expr = expr & (((pl.col(col) - start) % step) == 0)
         return df.filter(expr)

@@ -27,6 +27,7 @@ if TYPE_CHECKING:
         Callable,
         Generator,
     )
+    from typing import Any
 
     from networkx import nx
 
@@ -55,6 +56,8 @@ def get_hierarchical(
     resource_init: InitPolicy = "max",
     path_algorithm: Callable[[nx.Graph, str, str], list[str]] | None = None,
     seed: int | None = None,
+    *,
+    path_assets_aggregators: dict[str, Callable[[list[Any]], Any]] | None = None,
 ):
     """Create a hierarchical infrastructure made of `n` nodes.
 
@@ -92,6 +95,7 @@ def get_hierarchical(
             The algorithm to compute the paths between nodes. Defaults to
             None.
         seed (int | None): The seed for the random number generator. Defaults to None.
+        path_assets_aggregators: Aggregators for assets along a network path.
 
     Returns:
         Infrastructure: The hierarchical infrastructure.
@@ -135,6 +139,7 @@ def get_hierarchical(
         include_default_assets=include_default_assets,
         resource_init=resource_init,
         path_algorithm=path_algorithm,
+        path_assets_aggregators=path_assets_aggregators,
         seed=seed,
     )
 

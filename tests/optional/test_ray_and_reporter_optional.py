@@ -28,30 +28,16 @@ def _require_installed(module_name: str):
 
 @pytest.mark.optional
 @pytest.mark.asyncio
-async def test_optional_reporters_initialise_with_real_dependencies(tmp_path: Path):
-    _require_installed("polars")
-    _require_installed("tensorboardX")
-
-    parquet_reporter = ParquetReporter(tmp_path)
-    await parquet_reporter.init()
-    await parquet_reporter.write(
-        "service",
-        [
-            {
-                "timestamp": "2026-01-01T00:00:00",
-                "event_id": "step",
-                "n_event": 1,
-                "callback_id": "latency",
-                "application_id": "shop",
-                "service_id": "gateway",
-                "value": 2.5,
-            }
-        ],
-    )
-
-    tensorboard_reporter = TensorBoardReporter(tmp_path)
-    await tensorboard_reporter.init()
-
+@pytest.mark.parametrize(
+    ("reporter_class", "dependency"),
+    [(ParquetReporter, "polars"), (TensorBoardReporter, "tensorboardX")],
+)
+async def test_optional_reporters_initialise_with_real_dependencies(
+    tmp_path: Path, reporter_class, dependency
+):
+    _require_installed(dependency)
+    reporter = reporter_class(tmp_path)
+    await reporter.init()
     callback = cast(
         "EclypseEvent",
         SimpleNamespace(
@@ -61,15 +47,17 @@ async def test_optional_reporters_initialise_with_real_dependencies(tmp_path: Pa
             name="latency",
         ),
     )
-    rows = list(tensorboard_reporter.report("step", 1, callback))
-    await tensorboard_reporter.write("service", rows)
+    rows = list(reporter.report("step", 1, callback))
+    await reporter.write("service", rows)
+    if reporter_class is ParquetReporter:
+        import polars as pl  # noqa: PLC0415
 
-    assert parquet_reporter.report_path == tmp_path / PARQUET_REPORT_DIR
-    assert (tmp_path / PARQUET_REPORT_DIR / "service" / "part-000000.parquet").exists()
-    assert tensorboard_reporter.writer is not None
-
-    await parquet_reporter.close()
-    await tensorboard_reporter.close()
+        path = tmp_path / PARQUET_REPORT_DIR / "service" / "part-000000.parquet"
+        assert reporter.report_path == tmp_path / PARQUET_REPORT_DIR
+        assert pl.read_parquet(path)["value"].to_list() == [3.0]
+    else:
+        assert reporter.writer is not None
+    await reporter.close()
 
 
 @pytest.mark.optional
