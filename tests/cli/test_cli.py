@@ -15,7 +15,10 @@ from time import (
 
 import pytest
 
-from eclypse import simulation
+from eclypse import (
+    __version__,
+    simulation,
+)
 from eclypse.cli import sessions
 from eclypse.cli.main import main
 
@@ -540,7 +543,7 @@ def test_polars_lazy_report(tmp_path, capsys):
 
 def test_output_modes(capsys, tmp_path):
     main(["--version"])
-    assert capsys.readouterr().out.strip() == "0.11.0"
+    assert capsys.readouterr().out.strip() == __version__
     main(["list", "callbacks"])
     assert "No results." in capsys.readouterr().out
     main(["list", "strategies"])

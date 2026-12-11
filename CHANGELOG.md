@@ -1,3 +1,13 @@
+## 0.12.0 (2026-12-11)
+
+### Feat
+
+- Add the ECLYPSE command-line interface
+
+### Fix
+
+- Align CLI behaviour with the Python API
+
 ## 0.11.0 (2026-11-24)
 
 ### BREAKING CHANGE
