@@ -6,6 +6,7 @@ DataFrames. Polars is imported lazily so that it remains an optional dependency.
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from importlib import import_module
 from typing import (
     TYPE_CHECKING,
@@ -26,6 +27,23 @@ if TYPE_CHECKING:
     from polars import DataFrame
 
 
+def _resolve_schema_overrides(
+    pl, overrides: Mapping[str, Any] | None
+) -> dict[str, Any] | None:
+    if overrides is None:
+        return None
+    if not isinstance(overrides, Mapping):
+        raise ValueError("schema_overrides must map column names to Polars types")
+
+    schema = {}
+    for column, dtype in overrides.items():
+        resolved = getattr(pl, dtype, None) if isinstance(dtype, str) else dtype
+        if isinstance(dtype, str) and not pl.datatypes.is_polars_dtype(resolved):
+            raise ValueError(f"Unknown Polars type {dtype!r} for column {column!r}")
+        schema[column] = resolved
+    return schema
+
+
 def _match_any(pl, col: str, values: Iterable[Any]):
     column = pl.col(col)
     keys = list(values)
@@ -38,17 +56,21 @@ def _match_any(pl, col: str, values: Iterable[Any]):
 class PolarsBackend(FrameBackend):
     """Polars eager implementation of the FrameBackend abstract base class."""
 
-    def __init__(self):
+    def __init__(self, *, schema_overrides: Mapping[str, Any] | None = None):
         """Initialise the polars backend.
 
         Imports polars lazily to keep it as an optional dependency.
+
+        Args:
+            schema_overrides: CSV column types or their Polars names.
         """
         super().__init__(name="polars")
         self._pl = import_module("polars")
+        self._schema_overrides = _resolve_schema_overrides(self._pl, schema_overrides)
 
     def _read_csv(self, source) -> DataFrame:
         """Read a CSV report into a polars DataFrame."""
-        return self._pl.read_csv(source)
+        return self._pl.read_csv(source, schema_overrides=self._schema_overrides)
 
     def _read_parquet(self, source) -> DataFrame:
         """Read partitioned parquet data into a polars DataFrame."""

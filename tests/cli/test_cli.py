@@ -564,6 +564,37 @@ def test_polars_csv_report_preserves_placement(tmp_path, capsys, backend):
     )
     assert report["rows"] == [{"value": "edge-a"}, {"value": "EMPTY"}, {"value": "2.5"}]
 
+    file(
+        tmp_path,
+        "csv/service.csv",
+        "timestamp,event_id,n_event,callback_id,application_id,service_id,value\n"
+        + "".join(f"0,step,{n},latency,shop,cart,2.5\n" for n in range(100))
+        + "0,step,100,placement,shop,cart,edge-a\n"
+        + "0,step,101,placement,shop,cart,EMPTY\n",
+    )
+    query = (
+        "report",
+        "query",
+        tmp_path,
+        "--type=service",
+        "--format=csv",
+        f"--backend={backend}",
+        "--column=value",
+        "--offset=99",
+    )
+    report = invoke(
+        capsys, *query, "--set", f'{backend}.schema_overrides={{"value":"String"}}'
+    )
+    assert report["rows"] == [{"value": "2.5"}, {"value": "edge-a"}, {"value": "EMPTY"}]
+    for override, message in (
+        ('{"value":"Unknown"}', "Unknown Polars type 'Unknown' for column 'value'"),
+        ('["String"]', "schema_overrides must map column names to Polars types"),
+    ):
+        error = invoke(
+            capsys, *query, "--set", f"{backend}.schema_overrides={override}", code=2
+        )
+        assert message in error["message"]
+
 
 def test_output_modes(capsys, tmp_path):
     main(["--version"])

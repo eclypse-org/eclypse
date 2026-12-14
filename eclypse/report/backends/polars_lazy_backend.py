@@ -20,11 +20,15 @@ from eclypse.report.backend import (
     list_parquet_parts,
     load_jsonl_rows,
 )
-from eclypse.report.backends.polars_backend import _match_any
+from eclypse.report.backends.polars_backend import (
+    _match_any,
+    _resolve_schema_overrides,
+)
 
 if TYPE_CHECKING:
     from collections.abc import (
         Iterable,
+        Mapping,
     )
 
     from polars import LazyFrame
@@ -38,19 +42,23 @@ class PolarsLazyBackend(FrameBackend):
         to materialise a DataFrame.
     """
 
-    def __init__(self):
+    def __init__(self, *, schema_overrides: Mapping[str, Any] | None = None):
         """Initialise the polars lazy backend.
 
         Imports polars lazily to keep it as an optional dependency.
+
+        Args:
+            schema_overrides: CSV column types or their Polars names.
         """
         super().__init__(name="polars_lazy")
         self._pl = import_module("polars")
+        self._schema_overrides = _resolve_schema_overrides(self._pl, schema_overrides)
 
     def _read_csv(self, source) -> LazyFrame:
         """Read a CSV report into a polars LazyFrame."""
         # Report skips missing files when loading frames, before collecting them.
         source.stat()
-        return self._pl.scan_csv(source)
+        return self._pl.scan_csv(source, schema_overrides=self._schema_overrides)
 
     def _read_parquet(self, source) -> LazyFrame:
         """Read partitioned parquet data into a polars LazyFrame."""
