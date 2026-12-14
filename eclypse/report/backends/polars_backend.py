@@ -26,6 +26,15 @@ if TYPE_CHECKING:
     from polars import DataFrame
 
 
+def _match_any(pl, col: str, values: Iterable[Any]):
+    column = pl.col(col)
+    keys = list(values)
+    if col == "value" and keys and all(isinstance(key, (int, float)) for key in keys):
+        # Numeric equality accepts integer and float operands without recasting rows.
+        return pl.any_horizontal([column == key for key in keys])
+    return column.is_in(keys)
+
+
 class PolarsBackend(FrameBackend):
     """Polars eager implementation of the FrameBackend abstract base class."""
 
@@ -39,31 +48,15 @@ class PolarsBackend(FrameBackend):
 
     def _read_csv(self, source) -> DataFrame:
         """Read a CSV report into a polars DataFrame."""
-        pl = self._pl
-        return self._coerce_value_column(pl.read_csv(source))
+        return self._pl.read_csv(source)
 
     def _read_parquet(self, source) -> DataFrame:
         """Read partitioned parquet data into a polars DataFrame."""
-        pl = self._pl
-        return self._coerce_value_column(
-            pl.read_parquet([str(part) for part in list_parquet_parts(source)])
-        )
+        return self._pl.read_parquet([str(part) for part in list_parquet_parts(source)])
 
     def _read_json(self, source, report_type: str) -> DataFrame:
         """Read JSONL report data into a polars DataFrame."""
-        pl = self._pl
-        return self._coerce_value_column(
-            pl.DataFrame(load_jsonl_rows(source, report_type))
-        )
-
-    def _coerce_value_column(self, df: DataFrame) -> DataFrame:
-        """Cast the common ``value`` column when present."""
-        pl = self._pl
-        if "value" in df.columns:
-            return df.with_columns(
-                pl.col("value").cast(pl.Float64, strict=False).alias("value")
-            )
-        return df
+        return self._pl.DataFrame(load_jsonl_rows(source, report_type))
 
     def is_empty(self, df: DataFrame) -> bool:
         """Return whether the DataFrame is empty.
@@ -151,5 +144,4 @@ class PolarsBackend(FrameBackend):
         Returns:
             A filtered DataFrame.
         """
-        pl = self._pl
-        return df.filter(pl.col(col).is_in(list(values)))
+        return df.filter(_match_any(self._pl, col, values))

@@ -175,7 +175,6 @@ def test_polars_backends_read_filter_and_collect(tmp_path: Path):
     eager_csv = eager._read_csv(csv_path)
     eager_json = eager._read_json(json_path, "service")
     eager_parquet = eager._read_parquet(parquet_dir)
-    eager_no_value = eager._coerce_value_column(pl.DataFrame({"other": [1]}))
 
     assert eager.columns(eager_csv) >= {"event_id", "n_event", "service_id", "value"}
     assert eager.max(eager_csv, "n_event") == 3
@@ -199,14 +198,14 @@ def test_polars_backends_read_filter_and_collect(tmp_path: Path):
         "service_id"
     ].to_list() == ["gateway"]
     assert eager.is_empty(eager_csv.clear()) is True
-    assert eager_json["value"].to_list() == [4.5]
-    assert eager_parquet["value"].to_list() == [1.5, 2.5]
-    assert eager_no_value.columns == ["other"]
+    assert eager.filter_eq(eager_csv, "value", 4.0)["value"].to_list() == [4.0]
+    assert eager.filter_in(eager_csv, "value", [1, 7.0])["value"].mean() == 4.0
+    assert eager_json["value"].to_list() == ["4.5"]
+    assert eager_parquet["value"].to_list() == ["1.5", "2.5"]
 
     lazy_csv = lazy._read_csv(csv_path)
     lazy_json = lazy._read_json(json_path, "service")
     lazy_parquet = lazy._read_parquet(parquet_dir)
-    lazy_no_value = lazy._coerce_value_column(pl.DataFrame({"other": [1]}).lazy())
 
     assert lazy.columns(lazy_csv) >= {"event_id", "n_event", "service_id", "value"}
     assert lazy.max(lazy_csv, "n_event") == 3
@@ -235,6 +234,13 @@ def test_polars_backends_read_filter_and_collect(tmp_path: Path):
         "service_id"
     ].to_list() == ["gateway"]
     assert lazy.is_empty(lazy_csv.limit(0)) is True
-    assert lazy_json.collect()["value"].to_list() == [4.5]
-    assert lazy_parquet.collect()["value"].to_list() == [1.5, 2.5]
-    assert lazy_no_value.collect_schema().names() == ["other"]
+    assert lazy.filter_eq(lazy_csv, "value", 4.0).collect()["value"].to_list() == [4.0]
+    assert (
+        lazy.filter_in(lazy_csv, "value", [1, 7.0])
+        .select(pl.col("value").mean())
+        .collect()
+        .item()
+        == 4.0
+    )
+    assert lazy_json.collect()["value"].to_list() == ["4.5"]
+    assert lazy_parquet.collect()["value"].to_list() == ["1.5", "2.5"]

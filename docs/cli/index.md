@@ -6,13 +6,18 @@ Use `eclypse report` to inspect the results. Automation agents can pass
 
 ## Install and explore
 
-Install ECLYPSE from a checkout that contains the CLI, then look up available
-components.
+Try the published CLI with `uvx` from any directory.
 
 ```bash
-uv tool install .
-eclypse --version
-eclypse list strategies
+uvx eclypse --version
+uvx eclypse list strategies
+```
+
+Run `uv tool install eclypse` to make the `eclypse` command available on your
+PATH. If you're working from a source checkout, install that copy with
+`uv tool install .`. Then look up a component.
+
+```bash
 eclypse describe infrastructure hierarchical
 ```
 

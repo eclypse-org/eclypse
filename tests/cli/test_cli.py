@@ -525,9 +525,10 @@ def test_polars_lazy_report(tmp_path, capsys):
     )
     query = ("report", "query", result["run_dir"], "--type=infrastructure")
     page = ("--column=value", "--limit=1")
-    first = invoke(capsys, *query, *page, "--backend=polars_lazy")
+    first = invoke(capsys, *query, *page, "--backend=polars_lazy", "--where=value=10.0")
     final = invoke(capsys, *query, "--limit=1", "--offset=1")
     assert first["rows"] == [{"value": 10}]
+    assert type(first["rows"][0]["value"]) is int
     assert [row["value"] for row in final["rows"]] == [10]
     assert first["truncated"] and not final["truncated"]
     wide = invoke(capsys, *query, "--limit=4294967296")
@@ -539,6 +540,29 @@ def test_polars_lazy_report(tmp_path, capsys):
         in invoke(capsys, *query, "--where=node_id=a", code=2)["message"]
     )
     invoke(capsys, "report", "query", result["run_dir"], "--type=invalid", code=2)
+
+
+@pytest.mark.parametrize("backend", ["polars", "polars_lazy"])
+def test_polars_csv_report_preserves_placement(tmp_path, capsys, backend):
+    file(
+        tmp_path,
+        "csv/service.csv",
+        "timestamp,event_id,n_event,callback_id,application_id,service_id,value\n"
+        "0,step,1,placement,shop,cart,edge-a\n"
+        "0,step,2,placement,shop,cart,EMPTY\n"
+        "0,step,3,latency,shop,cart,2.5\n",
+    )
+    report = invoke(
+        capsys,
+        "report",
+        "query",
+        tmp_path,
+        "--type=service",
+        "--format=csv",
+        f"--backend={backend}",
+        "--column=value",
+    )
+    assert report["rows"] == [{"value": "edge-a"}, {"value": "EMPTY"}, {"value": "2.5"}]
 
 
 def test_output_modes(capsys, tmp_path):

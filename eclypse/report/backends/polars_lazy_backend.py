@@ -20,6 +20,7 @@ from eclypse.report.backend import (
     list_parquet_parts,
     load_jsonl_rows,
 )
+from eclypse.report.backends.polars_backend import _match_any
 
 if TYPE_CHECKING:
     from collections.abc import (
@@ -47,31 +48,17 @@ class PolarsLazyBackend(FrameBackend):
 
     def _read_csv(self, source) -> LazyFrame:
         """Read a CSV report into a polars LazyFrame."""
-        pl = self._pl
-        return self._coerce_value_column(pl.scan_csv(source))
+        # Report skips missing files when loading frames, before collecting them.
+        source.stat()
+        return self._pl.scan_csv(source)
 
     def _read_parquet(self, source) -> LazyFrame:
         """Read partitioned parquet data into a polars LazyFrame."""
-        pl = self._pl
-        return self._coerce_value_column(
-            pl.scan_parquet([str(part) for part in list_parquet_parts(source)])
-        )
+        return self._pl.scan_parquet([str(part) for part in list_parquet_parts(source)])
 
     def _read_json(self, source, report_type: str) -> LazyFrame:
         """Read JSONL report data into a polars LazyFrame."""
-        pl = self._pl
-        return self._coerce_value_column(
-            pl.DataFrame(load_jsonl_rows(source, report_type)).lazy()
-        )
-
-    def _coerce_value_column(self, lf: LazyFrame) -> LazyFrame:
-        """Cast the common ``value`` column when present."""
-        pl = self._pl
-        if "value" in lf.collect_schema():
-            return lf.with_columns(
-                pl.col("value").cast(pl.Float64, strict=False).alias("value")
-            )
-        return lf
+        return self._pl.DataFrame(load_jsonl_rows(source, report_type)).lazy()
 
     def is_empty(self, df: LazyFrame) -> bool:
         """Return whether the LazyFrame is empty.
@@ -167,5 +154,4 @@ class PolarsLazyBackend(FrameBackend):
         Returns:
             A filtered LazyFrame.
         """
-        pl = self._pl
-        return df.filter(pl.col(col).is_in(list(values)))
+        return df.filter(_match_any(self._pl, col, values))
