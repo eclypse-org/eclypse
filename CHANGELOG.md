@@ -1,3 +1,17 @@
+## 0.12.1 (2026-12-14)
+
+### Fix
+
+- Allow CSV schema overrides in Polars
+- Preserve report value types in Polars
+
+### Compatibility
+
+The `polars` and `polars_lazy` report backends preserve numeric-looking
+strings such as `"4.5"` in JSONL and Parquet reports. If you previously
+relied on automatic conversion to floats, cast the `value` column explicitly
+before aggregating.
+
 ## 0.12.0 (2026-12-11)
 
 ### Feat
