@@ -22,6 +22,7 @@ Use --output json on any command for machine-readable results.
 * `validate`: Validate an experiment configuration.
 * `run`: Compose and run a simulation.
 * `schema`: Describe CLI arguments and the machine...
+* `studio`: Open Studio locally with an optional...
 * `init`: Create a small project with a custom metric.
 * `report`: Inspect run results.
 * `graph`: Import, export and convert graphs.
@@ -196,6 +197,23 @@ $ eclypse schema [OPTIONS] [command]
 
 **Options**:
 
+* `--help`: Show this message and exit.
+
+## `eclypse studio`
+
+Open Studio locally with an optional graph, project or report directory.
+
+**Usage**:
+
+```console
+$ eclypse studio [OPTIONS]
+```
+
+**Options**:
+
+* `--open <path>`
+* `--port <int range>`: [default: 8765; 0&lt;=x&lt;=65535]
+* `--browser / --no-browser`: [default: browser]
 * `--help`: Show this message and exit.
 
 ## `eclypse init`

@@ -126,6 +126,27 @@ Use the alias with `--application-node-asset` or `--application-edge-asset` to
 pass assets to a named application's constructor. Applications loaded with
 `--application-file` use the asset definitions in the file.
 
+## Open Studio
+
+Studio is an optional browser workspace. While its first release is pending,
+build the frontend and install both local checkouts in the same environment.
+From the core checkout, with `eclypse-studio` in the same parent directory, run
+
+```bash
+make -C ../eclypse-studio setup build
+uv pip install --no-config -e . -e ../eclypse-studio
+.venv/bin/eclypse studio --open ../eclypse-studio/fixtures/infrastructure.json
+```
+
+Omit `--open` for an empty project. You can also pass a Studio project file or
+a run directory. Use `--no-browser` to print the local URL and `--port 0` for
+an available port. Keep the URL private. Ctrl+C stops the viewer.
+
+The wheel declares the `studio` extra. The development lock temporarily
+excludes the unpublished dependency. After a clean `uv sync`, repeat the
+local installation. Once both distributions are published, use
+`pip install "eclypse[studio]"`.
+
 ## Import and convert graphs
 
 `graph import`, `graph export`, and `graph convert` can infer formats from file

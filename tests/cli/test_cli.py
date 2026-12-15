@@ -58,6 +58,32 @@ def file(project, name, source):
     return path
 
 
+def test_studio_optional_dependency(monkeypatch, capsys):
+    monkeypatch.delitem(sys.modules, "eclypse.studio", raising=False)
+    monkeypatch.setitem(sys.modules, "eclypse_studio", None)
+    error = invoke(capsys, "studio", code=3)
+    assert error["code"] == "import_error"
+    assert "eclypse[studio]" in error["message"]
+
+
+def test_studio_command(monkeypatch, capsys, tmp_path):
+    class Viewer:
+        def __init__(self, source):
+            assert source == tmp_path
+
+        def launch(self, *, port, open_browser, on_ready):
+            assert not open_browser
+            on_ready(f"http://127.0.0.1:{port}/")
+
+    module = type(sys)("eclypse.studio")
+    module.Studio = Viewer
+    monkeypatch.setitem(sys.modules, "eclypse.studio", module)
+    result = invoke(
+        capsys, "studio", "--open", tmp_path, "--port", 8743, "--no-browser"
+    )
+    assert result["url"] == "http://127.0.0.1:8743/"
+
+
 def test_local_workflow(tmp_path, capsys):
     file(
         tmp_path,

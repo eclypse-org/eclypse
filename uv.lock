@@ -22,6 +22,9 @@ resolution-markers = [
     "python_full_version < '3.11.5' and sys_platform != 'emscripten' and sys_platform != 'win32'",
 ]
 
+[manifest]
+excludes = ["eclypse-studio"]
+
 [[package]]
 name = "aiofiles"
 version = "25.1.0"
@@ -776,6 +779,7 @@ test = [
 [package.metadata]
 requires-dist = [
     { name = "aiofiles", specifier = ">=25.1.0" },
+    { name = "eclypse-studio", marker = "extra == 'studio'", specifier = ">=0.1.0,<0.2" },
     { name = "loguru", specifier = ">=0.7.3" },
     { name = "networkx", marker = "python_full_version < '3.12'", specifier = ">=3.6.1" },
     { name = "networkx", marker = "python_full_version > '3.14.1' or (python_full_version >= '3.12' and python_full_version < '3.14.1')", specifier = ">=3.7" },
@@ -785,6 +789,7 @@ requires-dist = [
     { name = "rich", specifier = ">=15.0.0" },
     { name = "typer", specifier = ">=0.29.3" },
 ]
+provides-extras = ["studio"]
 
 [package.metadata.requires-dev]
 dev = [

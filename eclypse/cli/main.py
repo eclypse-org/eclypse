@@ -790,6 +790,23 @@ def schema(ctx: typer.Context, command: Annotated[str, typer.Argument()] = ""):
 
 
 @app.command()
+def studio(
+    ctx: typer.Context,
+    source: Annotated[Path | None, typer.Option("--open", exists=True)] = None,
+    port: Annotated[int, typer.Option(min=0, max=65535)] = 8765,
+    browser: bool = True,
+):
+    """Open Studio locally with an optional graph, project or report directory."""
+    from eclypse.studio import Studio
+
+    def ready(url: str) -> None:
+        emit(ctx, {"url": url})
+        ctx.find_root().obj[1].flush()
+
+    Studio(source).launch(port=port, open_browser=browser, on_ready=ready)
+
+
+@app.command()
 def init(ctx: typer.Context, directory: Annotated[Path, typer.Argument()] = Path(".")):
     """Create a small project with a custom metric."""
     path = directory / "metrics" / "node_count.py"

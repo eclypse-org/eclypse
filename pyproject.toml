@@ -38,6 +38,9 @@ dependencies = [
     "pyyaml>=6.0.3",
 ]
 
+[project.optional-dependencies]
+studio = ["eclypse-studio>=0.1.0,<0.2"]
+
 [project.scripts]
 eclypse = "eclypse.cli.main:main"
 
@@ -86,6 +89,8 @@ module-name = "eclypse"
 
 [tool.uv]
 required-version = ">=0.13"
+# Remove after Studio's first PyPI release. The wheel still declares the extra.
+exclude-dependencies = ["eclypse-studio"]
 
 
 # -------------------------
