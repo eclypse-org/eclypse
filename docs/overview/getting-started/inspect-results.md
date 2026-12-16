@@ -82,6 +82,19 @@ If needed, you can explicitly set the format when loading:
 report = Report("path/to/simulation", report_format="parquet")
 ```
 
+If a CSV mixes numeric measurements and text placements in `value`, Polars
+can infer a numeric type from the initial rows and fail on a later placement.
+Set `schema_overrides` on the backend to read every `value` as a string,
+including measurements such as `"2.5"` and placements such as `"edge-a"`.
+
+```python
+from eclypse.report.backends.polars_backend import PolarsBackend
+
+backend = PolarsBackend(schema_overrides={"value": "String"})
+report = Report("path/to/simulation", report_format="csv", backend=backend)
+frame = report.service()
+```
+
 !!! note "See also"
 
     - [Simulation configuration](../concepts/simulation-configuration.md)

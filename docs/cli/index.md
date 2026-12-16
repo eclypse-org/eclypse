@@ -82,6 +82,16 @@ With pandas, each `report query` loads the report before selecting a page. For
 large CSV or Parquet reports, install Polars and pass `--backend polars_lazy` to
 apply filters, column selection, and pagination before collecting the page.
 
+Polars infers one type per CSV column. If the first sampled `value` entries
+are numeric, a later placement such as `edge-a` can cause a parse error.
+Read the whole column as strings to keep both `"2.5"` and `"edge-a"`:
+
+```bash
+eclypse report query runs/baseline --type service --format csv \
+  --backend polars_lazy --column value \
+  --set 'polars_lazy.schema_overrides={"value":"String"}'
+```
+
 `report monitor` reads the service JSONL for each page to keep entries in
 timestamp order. Pass an existing run directory even when the run recorded no
 service measurements.
