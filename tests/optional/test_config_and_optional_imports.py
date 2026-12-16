@@ -24,6 +24,13 @@ def _require_installed(module_name: str):
         pytest.skip(f"Optional dependency {module_name!r} is not installed.")
 
 
+@pytest.mark.optional
+def test_studio_exports_installed_viewer():
+    _require_installed("eclypse_studio")
+    viewer = importlib.import_module("eclypse.studio").Studio
+    assert viewer is importlib.import_module("eclypse_studio").Studio
+
+
 class ExtraMetricEvent(EclypseEvent):
     def __init__(self, name: str, report: str):
         super().__init__(

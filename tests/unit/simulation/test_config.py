@@ -74,6 +74,13 @@ def test_require_module_surfaces_install_hint():
         _require_module("module_that_does_not_exist")
 
 
+def test_require_module_preserves_missing_dependency(monkeypatch, tmp_path):
+    (tmp_path / "optional_backend.py").write_text("import missing_backend_dependency")
+    monkeypatch.syspath_prepend(str(tmp_path))
+    with pytest.raises(ModuleNotFoundError, match="missing_backend_dependency"):
+        _require_module("optional_backend")
+
+
 def test_simulation_config_helper_methods_cover_optional_paths(
     monkeypatch, tmp_path, dummy_logger
 ):

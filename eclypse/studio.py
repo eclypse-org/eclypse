@@ -1,12 +1,10 @@
 """Optional entry point for ECLYPSE Studio."""
 
-try:
-    from eclypse_studio import Studio  # type: ignore[import-not-found]
-except ModuleNotFoundError as exc:
-    if exc.name != "eclypse_studio":
-        raise
-    raise ImportError(
-        'Install Studio with pip install "eclypse[studio]" or install its local wheel.'
-    ) from exc
+from importlib import import_module
+
+from eclypse.simulation.config import _require_module
+
+_require_module("eclypse_studio", install_target='"eclypse[studio]"')
+Studio = import_module("eclypse_studio").Studio
 
 __all__ = ["Studio"]

@@ -348,14 +348,16 @@ class SimulationConfig:
         }
 
 
-def _require_module(module_name: str):
+def _require_module(module_name: str, *, install_target: str | None = None):
     """Require a module and raise an ImportError if it is not found."""
     try:
         __import__(module_name)
     except ImportError as e:
+        if e.name and e.name != module_name:
+            raise
         raise ImportError(
             f"{module_name} is not installed. Please install it with "
-            f"'pip install {module_name}'."
+            f"'pip install {install_target or module_name}'."
         ) from e
 
 
