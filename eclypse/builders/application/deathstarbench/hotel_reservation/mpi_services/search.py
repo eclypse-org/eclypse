@@ -10,7 +10,7 @@ class SearchService(Service):
 
     async def step(self):
         """Handle the next hotel search request from the frontend."""
-        await self.frontend_request()  # pylint: disable=no-value-for-parameter
+        await self.frontend_request()
 
     @mpi.exchange(receive=True, send=True)
     def frontend_request(self, sender_id, body):

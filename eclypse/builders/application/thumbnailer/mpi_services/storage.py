@@ -10,7 +10,7 @@ class StorageService(Service):
 
     async def step(self):
         """Handle the next thumbnail metadata payload."""
-        await self.transform_request()  # pylint: disable=no-value-for-parameter
+        await self.transform_request()
 
     @mpi.exchange(receive=True, send=True)
     def transform_request(self, _sender_id, body):

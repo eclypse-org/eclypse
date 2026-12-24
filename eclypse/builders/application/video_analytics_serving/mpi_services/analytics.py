@@ -10,7 +10,7 @@ class AnalyticsService(Service):
 
     async def step(self):
         """Handle the next tracking result emitted by the pipeline."""
-        await self.tracking_request()  # pylint: disable=no-value-for-parameter
+        await self.tracking_request()
 
     @mpi.exchange(receive=True, send=True)
     def tracking_request(self, _sender_id, body):

@@ -21,7 +21,7 @@ class UserService(Service):
 
         It starts with fetching the user's profile information.
         """
-        await self.frontend_request()  # pylint: disable=no-value-for-parameter
+        await self.frontend_request()
 
     @mpi.exchange(receive=True, send=True)
     def frontend_request(self, sender_id, body):

@@ -10,7 +10,7 @@ class NotificationService(Service):
 
     async def step(self):
         """Handle the next storage confirmation emitted by the pipeline."""
-        await self.storage_request()  # pylint: disable=no-value-for-parameter
+        await self.storage_request()
 
     @mpi.exchange(receive=True, send=True)
     def storage_request(self, _sender_id, body):

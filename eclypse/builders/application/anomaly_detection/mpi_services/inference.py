@@ -10,7 +10,7 @@ class InferenceService(Service):
 
     async def step(self):
         """Handle the next feature payload emitted by the extractor."""
-        await self.feature_request()  # pylint: disable=no-value-for-parameter
+        await self.feature_request()
 
     @mpi.exchange(receive=True, send=True)
     def feature_request(self, _sender_id, body):

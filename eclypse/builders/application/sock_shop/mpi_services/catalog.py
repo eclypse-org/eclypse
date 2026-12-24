@@ -21,7 +21,7 @@ class CatalogService(Service):
         It starts with receiving a request from the `FrontendService` and sending a
         response containing product information.
         """
-        await self.frontend_request()  # pylint: disable=no-value-for-parameter
+        await self.frontend_request()
 
     @mpi.exchange(receive=True, send=True)
     def frontend_request(self, sender_id, body):

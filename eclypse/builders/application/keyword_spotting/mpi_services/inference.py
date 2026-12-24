@@ -12,7 +12,7 @@ class InferenceService(Service):
 
     async def step(self):
         """Handle the next preprocessed audio feature vector."""
-        await self.preprocess_request()  # pylint: disable=no-value-for-parameter
+        await self.preprocess_request()
 
     @mpi.exchange(receive=True, send=True)
     def preprocess_request(self, _sender_id, body):

@@ -23,7 +23,7 @@ class PaymentService(Service):
 
         It consists of processing payment requests.
         """
-        await self.order_request()  # pylint: disable=no-value-for-parameter
+        await self.order_request()
 
     @mpi.exchange(receive=True, send=True)
     def order_request(self, sender_id, body):

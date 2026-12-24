@@ -10,7 +10,7 @@ class AuditService(Service):
 
     async def step(self):
         """Handle the next item event emitted by the CRUD pipeline."""
-        await self.item_request()  # pylint: disable=no-value-for-parameter
+        await self.item_request()
 
     @mpi.exchange(receive=True, send=True)
     def item_request(self, sender_id, body):

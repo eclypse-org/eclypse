@@ -15,7 +15,7 @@ class UserTimelineService(Service):
 
     async def step(self):
         """Handle the next user-timeline request."""
-        await self.handle_request()  # pylint: disable=no-value-for-parameter
+        await self.handle_request()
 
     @mpi.exchange(receive=True, send=True)
     def handle_request(self, sender_id, body):

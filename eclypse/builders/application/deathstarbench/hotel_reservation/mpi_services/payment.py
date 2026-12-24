@@ -12,7 +12,7 @@ class PaymentService(Service):
 
     async def step(self):
         """Handle the next payment request emitted by the reservation flow."""
-        await self.reservation_request()  # pylint: disable=no-value-for-parameter
+        await self.reservation_request()
 
     @mpi.exchange(receive=True, send=True)
     def reservation_request(self, sender_id, body):
