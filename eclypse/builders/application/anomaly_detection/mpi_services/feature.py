@@ -10,7 +10,7 @@ class FeatureService(Service):
 
     async def step(self):
         """Handle the next telemetry window produced by the sensor."""
-        await self.sensor_request()  # pylint: disable=no-value-for-parameter
+        await self.sensor_request()
 
     @mpi.exchange(receive=True, send=True)
     def sensor_request(self, _sender_id, body):

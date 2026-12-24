@@ -10,7 +10,7 @@ class TransformService(Service):
 
     async def step(self):
         """Handle the next image uploaded to the thumbnail pipeline."""
-        await self.upload_request()  # pylint: disable=no-value-for-parameter
+        await self.upload_request()
 
     @mpi.exchange(receive=True, send=True)
     def upload_request(self, _sender_id, body):

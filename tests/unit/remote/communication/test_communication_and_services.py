@@ -623,11 +623,15 @@ async def test_rest_and_mpi_interfaces_and_service_lifecycle(monkeypatch):
 
         @exchange(broadcast=True)
         def fanout(self):
+            """Broadcast a value."""
             return {"broadcast": True}
 
         @exchange(receive=True)
         def receive_only(self, sender_id, message):
             return sender_id, message
+
+    assert EchoService.fanout.__qualname__.endswith("EchoService.fanout")
+    assert EchoService.fanout.__doc__ == "Broadcast a value."
 
     echo = EchoService()
 

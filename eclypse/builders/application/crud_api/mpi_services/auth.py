@@ -10,7 +10,7 @@ class AuthService(Service):
 
     async def step(self):
         """Handle the next authentication request from the gateway."""
-        await self.gateway_request()  # pylint: disable=no-value-for-parameter
+        await self.gateway_request()
 
     @mpi.exchange(receive=True, send=True)
     def gateway_request(self, sender_id, body):

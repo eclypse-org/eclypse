@@ -217,6 +217,33 @@ class BestFit:
     )
 
 
+def test_decorated_metrics_expose_their_signature(tmp_path, capsys):
+    metric = invoke(capsys, "describe", "metric", "response_time")
+    assert [p["name"] for p in metric["parameters"]] == ["app", "placement", "infr"]
+    assert metric["description"].startswith("Return the response time")
+
+    file(
+        tmp_path,
+        "metrics/seeded_noise.py",
+        """
+from eclypse.report import metrics
+
+@metrics.simulation
+class SeededNoise:
+    def __init__(self, seed: int, scale: float = 1.0):
+        self.seed, self.scale = seed, scale
+
+    def __call__(self, event=None):
+        return self.seed * self.scale
+""",
+    )
+    validate = ["validate", *BASE, "--project", tmp_path, "--max-steps", 1]
+    validate += ["--check-components", "--metric", "seeded_noise", "--set"]
+    invoke(capsys, *validate, "seeded_noise.scale=2")
+    error = invoke(capsys, *validate, "seeded_noise.scal=2", code=2)
+    assert "unexpected keyword argument 'scal'" in error["message"]
+
+
 def test_session_across_processes(tmp_path, capsys):
     file(
         tmp_path,

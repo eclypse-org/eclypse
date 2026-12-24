@@ -10,7 +10,7 @@ class RatingService(Service):
 
     async def step(self):
         """Handle the next rating-validation request."""
-        await self.compose_request()  # pylint: disable=no-value-for-parameter
+        await self.compose_request()
 
     @mpi.exchange(receive=True, send=True)
     def compose_request(self, _sender_id, body):

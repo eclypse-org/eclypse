@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import inspect
 from datetime import datetime
+from functools import wraps
 from typing import (
     TYPE_CHECKING,
     Any,
@@ -216,6 +217,7 @@ def exchange(
         )
 
     def decorator(func):
+        @wraps(func)
         async def wrapper(self: Service, *args, **kwargs):
             if receive:
                 message = await self.mpi.recv()

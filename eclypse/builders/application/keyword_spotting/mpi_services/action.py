@@ -10,7 +10,7 @@ class ActionService(Service):
 
     async def step(self):
         """Handle the next inference result produced by the keyword model."""
-        await self.inference_request()  # pylint: disable=no-value-for-parameter
+        await self.inference_request()
 
     @mpi.exchange(receive=True, send=True)
     def inference_request(self, _sender_id, body):

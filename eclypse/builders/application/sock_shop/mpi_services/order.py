@@ -1,4 +1,3 @@
-# pylint: disable=no-value-for-parameter
 """The `OrderService` class.
 
 It processes user orders, ensuring the coordination between different services

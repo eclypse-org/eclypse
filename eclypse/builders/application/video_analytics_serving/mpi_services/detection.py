@@ -10,7 +10,7 @@ class DetectionService(Service):
 
     async def step(self):
         """Handle the next frame produced by the camera gateway."""
-        await self.gateway_request()  # pylint: disable=no-value-for-parameter
+        await self.gateway_request()
 
     @mpi.exchange(receive=True, send=True)
     def gateway_request(self, _sender_id, body):

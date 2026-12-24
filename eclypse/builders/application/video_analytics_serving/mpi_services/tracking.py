@@ -10,7 +10,7 @@ class TrackingService(Service):
 
     async def step(self):
         """Handle the next detection payload produced by the detector."""
-        await self.detection_request()  # pylint: disable=no-value-for-parameter
+        await self.detection_request()
 
     @mpi.exchange(receive=True, send=True)
     def detection_request(self, _sender_id, body):
