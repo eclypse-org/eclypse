@@ -7,6 +7,10 @@ from __future__ import annotations
 
 import inspect
 import re
+from functools import (
+    partial,
+    wraps,
+)
 from typing import (
     TYPE_CHECKING,
 )
@@ -97,6 +101,8 @@ def _event(
                 "The decorator must be applied to a function or a class"
                 + "that implements the __call__ method.",
             )
+        if isinstance(decoratee, EventWrapper) or hasattr(decoratee, "__event_class__"):
+            raise TypeError("Event decorators cannot be stacked.")
         _name = _camel_to_snake(name if name else decoratee.__name__)
 
         _triggers = (
@@ -120,18 +126,20 @@ def _event(
         }
 
         if inspect.isclass(decoratee):
+            build = (
+                partial(decoratee, _name)
+                if issubclass(decoratee, EclypseEvent)
+                else decoratee
+            )
 
-            class EventClassWrapper(decoratee):  # type: ignore[misc, valid-type]
-                def __new__(cls, *args, **kwargs):
-                    instance = (
-                        decoratee(_name, *args, **kwargs)
-                        if issubclass(decoratee, EclypseEvent)
-                        else decoratee(*args, **kwargs)
-                    )
-                    event_obj = EventWrapper(instance, **curr_opt)
-                    return event_obj
+            @wraps(decoratee, updated=())
+            def build_event(*args, **kwargs):
+                return EventWrapper(build(*args, **kwargs), **curr_opt)
 
-            return EventClassWrapper
+            # signature() follows __wrapped__: hide `name`, which is already bound
+            build_event.__wrapped__ = build
+            build_event.__event_class__ = decoratee  # type: ignore[attr-defined]
+            return build_event
 
         return EventWrapper(decoratee, **curr_opt)  # type: ignore[arg-type]
 

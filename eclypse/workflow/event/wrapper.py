@@ -5,6 +5,7 @@ It is used to wrap an event function into a class that can be managed by the Sim
 
 from __future__ import annotations
 
+from functools import update_wrapper
 from typing import (
     TYPE_CHECKING,
     Any,
@@ -128,6 +129,8 @@ class EventWrapper(EclypseEvent):
             verbose=verbose,
         )
         self._event_fn = event_fn
+        # updated=(): a callable instance's __dict__ would overwrite the event's state
+        update_wrapper(self, event_fn, updated=())
 
     def __call__(self, *args, **kwargs) -> dict[str, Any]:
         """Call the wrapped event function."""

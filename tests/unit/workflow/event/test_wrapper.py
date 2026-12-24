@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from inspect import signature
 from types import SimpleNamespace
 
 import pytest
@@ -159,6 +160,59 @@ def test_scheduling_decorators_validate_step_arguments():
         return {"ok": True}
 
     assert any(isinstance(trigger, CascadeTrigger) for trigger in immediate.triggers)
+
+
+def test_event_decorators_preserve_metadata():
+    @every(steps=1)
+    def on_step(event: str) -> int:
+        """Run on each step."""
+
+    @every(steps=1)
+    class Scaled:
+        """Return a scale."""
+
+        def __init__(self, scale: float = 1.0):
+            # clashes with the attributes of the event wrapping it
+            self._name = self.type = "scaled-state"
+            self.scale = scale
+
+        def __call__(self):
+            return self.scale
+
+    @every(steps=1)
+    class Native(EclypseEvent):
+        """Return the event name."""
+
+        def __init__(self, name: str, scale: float = 1.0):
+            super().__init__(name)
+            self.scale = scale
+
+        def __call__(self):
+            return self.name, self.scale
+
+    assert (on_step.__name__, on_step.__doc__) == ("on_step", "Run on each step.")
+    assert str(signature(on_step)) == "(event: 'str') -> 'int'"
+    assert (Scaled.__name__, Scaled.__doc__) == ("Scaled", "Return a scale.")
+    assert str(signature(Scaled)) == "(scale: 'float' = 1.0)"
+    # the decorator already provides the name
+    assert str(signature(Native)) == "(scale: 'float' = 1.0)"
+
+    scaled = Scaled(scale=2.0)
+    assert (scaled.name, scaled.type, scaled()) == ("scaled", None, 2.0)
+    assert Native(scale=2.0)() == ("native", 2.0)
+
+
+def test_event_decorators_cannot_be_stacked():
+    def function():
+        return None
+
+    class Callable:
+        def __call__(self):
+            return None
+
+    for decoratee in (function, Callable):
+        with pytest.raises(TypeError, match="cannot be stacked"):
+            every(steps=2, name="outer")(application_metric(decoratee))
 
 
 def test_scheduling_decorators_do_not_expose_scheduled_helper():
